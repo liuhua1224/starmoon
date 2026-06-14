@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🔮 塔罗 · 星宿</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Noto+Serif+SC:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg-deep: #0a0010;
+  --bg-card: #120025;
+  --primary: #6b21a8;
+  --gold: #d4a843;
+  --glow: #c084fc;
+  --text: #e8d5f5;
+  --text-muted: #9e86b8;
+  --border: #8b5cf6;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: var(--bg-deep);
+  color: var(--text);
+  font-family: 'Cormorant Garamond', 'Noto Serif SC', serif;
+  overflow: hidden;
+  height: 100vh;
+  width: 100vw;
+}
+
+#starfield {
+  position: fixed; top: 0; left: 0;
+  width: 100%; height: 100%;
+  z-index: 0; pointer-events: none;
+}
+
+/* ========== LANDING CONTAINER ========== */
+#landing {
+  position: fixed; inset: 0;
+  z-index: 1;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: flex-end;
+}
+
+/* ========== CARD SCATTER ========== */
+#card-field {
+  position: absolute; inset: 0;
+  pointer-events: none;
+}
+
+.scatter-card {
+  position: absolute;
+  width: 100px; height: 150px;
+  border-radius: 12px;
+  transition: all 1.5s cubic-bezier(0.25, 0.1, 0.25, 1);
+  transform-origin: center center;
+  will-change: transform, top, left, opacity;
+}
+
+/* Card face on landing - show face-up with emoji art */
+.scatter-card .card-inner-land {
+  width: 100%; height: 100%;
+  border-radius: 12px;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Face-up cards - shown on landing */
+.scatter-card.face-up .card-inner-land {
+  background: linear-gradient(160deg, #0d0020 0%, #1a0040 40%, #120030 100%);
+  border: 2px solid rgba(212,168,67,0.5);
+  box-shadow: 0 0 18px rgba(192,132,252,0.35), inset 0 0 25px rgba(107,33,168,0.15);
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  padding: 10px;
+}
+
+.scatter-card.face-up .land-emoji {
+  font-size: 2.4rem;
+  filter: drop-shadow(0 0 12px rgba(212,168,67,0.5));
+  margin-bottom: 6px;
+  line-height: 1;
+}
+
+.scatter-card.face-up .land-name {
+  font-family: 'Cinzel', serif;
+  font-size: 0.7rem;
+  color: var(--gold);
+  text-align: center;
+  text-shadow: 0 0 8px var(--glow);
+  letter-spacing: 0.05em;
+}
+
+/* Face-down cards */
+.scatter-card.face-down .card-inner-land {
+  background: linear-gradient(135deg, #1a0040 0%, #2d0060 50%, #1a0040 100%);
+  border: 2px solid var(--border);
+  box-shadow: 0 0 20px rgba(139,92,246,0.4), inset 0 0 30px rgba(107,33,168,0.2);
+  display: flex; align-items: center; justify-content: center;
+  overflow: hidden;
+}
+
+.scatter-card.face-down .card-inner-land::before {
+  content: '';
+  position: absolute; inset: 6px;
+  border: 1.5px solid rgba(212,168,67,0.35);
+  border-radius: 8px;
+}
+
+.scatter-card.face-down .card-inner-land::after {
+  content: '';
+  position: absolute;
+  width: 55px; height: 55px;
+  border: 1.5px solid rgba(192,132,252,0.25);
+  border-radius: 50%;
+  box-shadow: 0 0 0 12px rgba(192,132,252,0.05), 0 0 0 28px rgba(192,132,252,0.03), 0 0 0 44px rgba(192,132,252,0.02);
+}
+
+.scatter-card.face-down .back-symbol {
+  position: relative; z-index: 1;
+  font-size: 1.8rem; color: rgba(212,168,67,0.55);
+}
+
+/* Stacking animation */
+.scatter-card.stacking {
+  top: 50% !important;
+  left: 50% !important;
+  transform: translate(-50%, -50%) rotate(0deg) !important;
+  opacity: 0 !important;
+  transition: all 1.2s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+}
+
+/* ========== BOTTOM SECTION ========== */
+#bottom-section {
+  position: relative; z-index: 10;
+  display: flex; flex-direction: column;
+  align-items: center;
+  padding-bottom: 4rem;
+  opacity: 0; transform: translateY(30px);
+  transition: all 1s ease;
+}
+
+#bottom-section.show {
+  opacity: 1; transform: translateY(0);
+}
+
+#card-deck {
+  width: 110px; height: 165px;
+  background: linear-gradient(135deg, #1a0040, #2d0060);
+  border: 2.5px solid var(--gold);
+  border-radius: 14px;
+  box-shadow: 0 0 50px rgba(192,132,252,0.5), 0 0 100px rgba(107,33,168,0.35), 0 20px 60px rgba(0,0,0,0.5);
+  position: relative;
+  margin-bottom: 2.5rem;
+  animation: deck-glow 3s ease-in-out infinite;
+}
+
+#card-deck::before {
+  content: '';
+  position: absolute; inset: 7px;
+  border: 1.5px solid rgba(212,168,67,0.4);
+  border-radius: 9px;
+}
+
+#card-deck::after {
+  content: '✦';
+  position: absolute; top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 2.5rem; color: var(--gold);
+  text-shadow: 0 0 30px var(--glow), 0 0 60px var(--primary);
+}
+
+@keyframes deck-glow {
+  0%, 100% { box-shadow: 0 0 50px rgba(192,132,252,0.5), 0 0 100px rgba(107,33,168,0.35), 0 20px 60px rgba(0,0,0,0.5); }
+  50% { box-shadow: 0 0 70px rgba(212,168,67,0.6), 0 0 130px rgba(192,132,252,0.5), 0 20px 60px rgba(0,0,0,0.5); }
+}
+
+#enter-btn {
+  padding: 1.1rem 3.5rem;
+  background: linear-gradient(135deg, rgba(107,33,168,0.7), rgba(139,92,246,0.5));
+  border: 2px solid var(--gold);
+  color: var(--gold);
+  font-family: 'Cinzel', serif;
+  font-size: 1.4rem;
+  border-radius: 50px;
+  cursor: pointer;
+  letter-spacing: 0.18em;
+  animation: pulse-gold 2s infinite;
+  transition: all 0.3s;
+  text-shadow: 0 0 10px rgba(212,168,67,0.5);
+}
+
+#enter-btn:hover {
+  background: linear-gradient(135deg, rgba(139,92,246,0.9), rgba(192,132,252,0.7));
+  box-shadow: 0 0 50px rgba(212,168,67,0.6), 0 0 80px rgba(192,132,252,0.4);
+  transform: scale(1.05);
+}
+
+@keyframes pulse-gold {
+  0%, 100% { box-shadow: 0 0 25px rgba(212,168,67,0.35); }
+  50% { box-shadow: 0 0 50px rgba(212,168,67,0.7), 0 0 70px rgba(192,132,252,0.45); }
+}
+
+/* ========== PORTAL TRANSITION ========== */
+#portal-overlay {
+  position: fixed; inset: 0; z-index: 999;
+  pointer-events: none;
+  display: flex; align-items: center; justify-content: center;
+  opacity: 0;
+}
+
+#portal-circle {
+  width: 0; height: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(212,168,67,0.9) 0%, rgba(192,132,252,0.7) 40%, rgba(107,33,168,0.5) 70%, rgba(10,0,16,0.95) 100%);
+  transition: all 0.8s cubic-bezier(0.55, 0, 0.45, 1);
+}
+
+#portal-overlay.active {
+  opacity: 1;
+}
+
+#portal-overlay.active #portal-circle {
+  width: 300vmax; height: 300vmax;
+}
+
+/* ========== FLOATING PARTICLES ========== */
+.sparkle {
+  position: fixed; pointer-events: none; z-index: 1000;
+  font-size: 1.2rem;
+  animation: sparkle-fly 1s ease-out forwards;
+}
+
+@keyframes sparkle-fly {
+  0% { opacity: 1; transform: translate(0, 0) scale(1); }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0); }
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .scatter-card { width: 65px; height: 98px; }
+  .scatter-card.face-up .land-emoji { font-size: 1.6rem; }
+  .scatter-card.face-up .land-name { font-size: 0.55rem; }
+  .scatter-card.face-down .back-symbol { font-size: 1.2rem; }
+  #enter-btn { font-size: 1rem; padding: 0.9rem 2.5rem; }
+  #card-deck { width: 85px; height: 128px; }
+}
+</style>
+</head>
+<body>
+
+<canvas id="starfield"></canvas>
+
+<div id="landing">
+  <div id="card-field"></div>
+
+  <div id="bottom-section">
+    <div id="card-deck"></div>
+    <button id="enter-btn">✨ 进入占卜 ✨</button>
+  </div>
+</div>
+
+<div id="portal-overlay">
+  <div id="portal-circle"></div>
+</div>
+
+<script>
+/* =========================== */
+/* STARFIELD                   */
+/* =========================== */
+class Starfield {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.stars = [];
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+    this.initStars(250);
+    this.animate();
+  }
+
+  resize() {
+    this.canvas.width = window.innerWidth;
+    this.canvas.height = window.innerHeight;
+  }
+
+  initStars(count) {
+    for (let i = 0; i < count; i++) {
+      this.stars.push({
+        x: Math.random() * this.canvas.width,
+        y: Math.random() * this.canvas.height,
+        size: Math.random() * 2.2 + 0.3,
+        speed: Math.random() * 0.9 + 0.15,
+        opacity: Math.random() * 0.7 + 0.3,
+        trailLen: Math.floor(Math.random() * 35 + 8),
+        trail: [],
+        isPurple: Math.random() < 0.18
+      });
+    }
+    for (let s of this.stars) {
+      if (Math.random() < 0.65) {
+        s.x = this.canvas.width * 0.5 + Math.random() * this.canvas.width * 0.5;
+        s.y = Math.random() * this.canvas.height * 0.35;
+      }
+    }
+  }
+
+  animate() {
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    for (let s of this.stars) {
+      s.x -= s.speed * 0.5;
+      s.y += s.speed * 0.7;
+      s.trail.unshift({ x: s.x, y: s.y });
+      if (s.trail.length > s.trailLen) s.trail.pop();
+
+      for (let i = 0; i < s.trail.length; i++) {
+        const t = s.trail[i];
+        const alpha = (1 - i / s.trail.length) * s.opacity * 0.35;
+        const r = s.size * (1 - i / s.trail.length);
+        this.ctx.beginPath();
+        this.ctx.arc(t.x, t.y, Math.max(0.3, r), 0, Math.PI * 2);
+        this.ctx.fillStyle = s.isPurple
+          ? `rgba(192,132,252,${alpha})`
+          : `rgba(255,255,255,${alpha})`;
+        this.ctx.fill();
+      }
+
+      if (s.isPurple) {
+        const glow = this.ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.size * 5);
+        glow.addColorStop(0, `rgba(192,132,252,${s.opacity * 0.7})`);
+        glow.addColorStop(1, 'rgba(192,132,252,0)');
+        this.ctx.beginPath();
+        this.ctx.arc(s.x, s.y, s.size * 5, 0, Math.PI * 2);
+        this.ctx.fillStyle = glow;
+        this.ctx.fill();
+      }
+
+      this.ctx.beginPath();
+      this.ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+      this.ctx.fillStyle = s.isPurple
+        ? `rgba(192,132,252,${s.opacity})`
+        : `rgba(255,255,255,${s.opacity})`;
+      this.ctx.fill();
+
+      if (s.x < -15 || s.y > this.canvas.height + 15) {
+        s.x = this.canvas.width + Math.random() * 60;
+        s.y = Math.random() * this.canvas.height * 0.3;
+        s.trail = [];
+      }
+    }
+    requestAnimationFrame(() => this.animate());
+  }
+}
+
+/* =========================== */
+/* CARD DATA (for landing)     */
+/* =========================== */
+const CARD_SYMBOLS = [
+  { emoji:'🌟', name:'愚者' },{ emoji:'✨', name:'魔术师' },{ emoji:'🌙', name:'女祭司' },
+  { emoji:'👑', name:'皇后' },{ emoji:'🏰', name:'皇帝' },{ emoji:'📜', name:'教皇' },
+  { emoji:'💕', name:'恋人' },{ emoji:'🏆', name:'战车' },{ emoji:'🦁', name:'力量' },
+  { emoji:'🏮', name:'隐士' },{ emoji:'🎡', name:'命运之轮' },{ emoji:'⚖️', name:'正义' },
+  { emoji:'🔮', name:'倒吊人' },{ emoji:'💀', name:'死神' },{ emoji:'🌊', name:'节制' },
+  { emoji:'😈', name:'恶魔' },{ emoji:'🗼', name:'高塔' },{ emoji:'⭐', name:'星星' },
+  { emoji:'🌑', name:'月亮' },{ emoji:'☀️', name:'太阳' },{ emoji:'📯', name:'审判' },
+  { emoji:'🌍', name:'世界' }
+];
+
+/* =========================== */
+/* SCATTER CARDS IN 3 COLUMNS  */
+/* =========================== */
+function initScatter() {
+  const field = document.getElementById('card-field');
+  const totalCards = 30;
+  const cols = 3;
+
+  // Use card symbols cyclically
+  const cards = [];
+  for (let i = 0; i < totalCards; i++) {
+    const col = i % cols; // 0=left, 1=center, 2=right
+    const isFaceUp = Math.random() < 0.45;
+
+    // Column boundaries
+    const colWidth = 100 / cols;
+    const colStart = col * colWidth;
+    const colEnd = colStart + colWidth;
+
+    // Random position within column (generous padding inside column)
+    const left = colStart + Math.random() * (colWidth - 8) + 4;
+    const top = Math.random() * 75 + 5;
+
+    // Random rotation (-40 to +40 degrees)
+    const rotation = (Math.random() - 0.5) * 80;
+
+    // Slight size variation
+    const scale = 0.85 + Math.random() * 0.3;
+
+    const symbolData = CARD_SYMBOLS[i % CARD_SYMBOLS.length];
+
+    cards.push({ left, top, rotation, scale, isFaceUp, symbolData, col });
+  }
+
+  // Ensure cards are distributed across all columns by swapping some
+  // Check each column has cards
+  const colCards = [[], [], []];
+  cards.forEach(c => colCards[c.col].push(c));
+
+  // Create DOM elements
+  cards.forEach((c, i) => {
+    const el = document.createElement('div');
+    el.className = `scatter-card ${c.isFaceUp ? 'face-up' : 'face-down'}`;
+    el.style.cssText = `
+      top: ${c.top}%;
+      left: ${c.left}%;
+      transform: translate(-50%, -50%) rotate(${c.rotation}deg) scale(${c.scale});
+      z-index: ${Math.floor(Math.random() * 20) + 1};
+      transition-delay: ${Math.random() * 0.6}s;
+    `;
+
+    if (c.isFaceUp) {
+      el.innerHTML = `
+        <div class="card-inner-land">
+          <div class="land-emoji">${c.symbolData.emoji}</div>
+          <div class="land-name">${c.symbolData.name}</div>
+        </div>`;
+    } else {
+      el.innerHTML = `
+        <div class="card-inner-land">
+          <div class="back-symbol">✦</div>
+        </div>`;
+    }
+
+    field.appendChild(el);
+    el.dataset.index = i;
+  });
+
+  return cards;
+}
+
+/* =========================== */
+/* STACK ANIMATION + TRANSITION */
+/* =========================== */
+function startStackAndShowButton() {
+  // Stack cards
+  setTimeout(() => {
+    document.querySelectorAll('.scatter-card').forEach((el, i) => {
+      el.style.transitionDelay = `${Math.random() * 0.5}s`;
+      el.classList.add('stacking');
+    });
+
+    // Show deck + button
+    setTimeout(() => {
+      document.getElementById('bottom-section').classList.add('show');
+    }, 800);
+  }, 2000);
+}
+
+function doPortalTransition() {
+  const overlay = document.getElementById('portal-overlay');
+  const btn = document.getElementById('enter-btn');
+  const deck = document.getElementById('card-deck');
+
+  // Burst sparkles from button
+  spawnSparkles(btn, 30);
+
+  // Brief delay then portal
+  setTimeout(() => {
+    overlay.classList.add('active');
+  }, 200);
+
+  // Navigate after portal expands
+  setTimeout(() => {
+    window.location.href = 'tarot.html';
+  }, 900);
+}
+
+function spawnSparkles(source, count) {
+  const rect = source.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const emojis = ['✨', '⭐', '💫', '🌟', '🔮', '💜'];
+
+  for (let i = 0; i < count; i++) {
+    const el = document.createElement('span');
+    el.className = 'sparkle';
+    el.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+    el.style.left = cx + 'px';
+    el.style.top = cy + 'px';
+    el.style.setProperty('--dx', (Math.random() - 0.5) * 300 + 'px');
+    el.style.setProperty('--dy', (Math.random() - 0.5) * 300 - 100 + 'px');
+    el.style.animationDuration = (0.6 + Math.random() * 0.8) + 's';
+    el.style.animationDelay = Math.random() * 0.15 + 's';
+    el.style.fontSize = (0.8 + Math.random() * 1.5) + 'rem';
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 1200);
+  }
+}
+
+/* =========================== */
+/* INIT                        */
+/* =========================== */
+document.addEventListener('DOMContentLoaded', () => {
+  // Starfield
+  new Starfield(document.getElementById('starfield'));
+
+  // Scatter cards
+  initScatter();
+
+  // Sequence: scatter → stack → button
+  startStackAndShowButton();
+
+  // Enter button
+  document.getElementById('enter-btn').addEventListener('click', doPortalTransition);
+});
+</script>
+</body>
+</html>

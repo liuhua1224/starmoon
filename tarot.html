@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🔮 塔罗占卜 · 星宿查询</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Noto+Serif+SC:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg-deep: #0a0010;
+  --bg-card: #120025;
+  --primary: #6b21a8;
+  --gold: #d4a843;
+  --glow: #c084fc;
+  --text: #e8d5f5;
+  --text-muted: #9e86b8;
+  --border: #8b5cf6;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  background: var(--bg-deep);
+  color: var(--text);
+  font-family: 'Cormorant Garamond', 'Noto Serif SC', serif;
+  overflow-x: hidden;
+  min-height: 100vh;
+}
+h1, h2, h3 { font-family: 'Cinzel', serif; color: var(--gold); letter-spacing: 0.05em; }
+#starfield { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+#app { position: relative; z-index: 1; }
+.screen { display: none; position: relative; min-height: 100vh; padding: 2rem; }
+.screen.active { display: block; }
+.nav-star {
+  position: fixed; top: 1.5rem; right: 1.5rem;
+  font-size: 2rem; cursor: pointer; color: var(--gold);
+  transition: all 0.3s; z-index: 100;
+  text-shadow: 0 0 20px var(--glow);
+  user-select: none; background: none; border: none; line-height: 1;
+}
+.nav-star:hover { transform: scale(1.25) rotate(15deg); text-shadow: 0 0 35px var(--gold); }
+.screen-title { text-align: center; font-size: 2.5rem; margin-bottom: 0.5rem; text-shadow: 0 0 30px var(--glow), 0 0 60px var(--primary); letter-spacing: 0.1em; }
+.screen-subtitle { text-align: center; color: var(--text-muted); margin-bottom: 1.5rem; font-size: 1rem; letter-spacing: 0.08em; }
+
+/* Portal entrance */
+#portal-entrance { position: fixed; inset: 0; z-index: 1000; pointer-events: none; display: flex; align-items: center; justify-content: center; }
+#portal-entrance .circle {
+  width: 300vmax; height: 300vmax; border-radius: 50%;
+  background: radial-gradient(circle, rgba(212,168,67,0.95) 0%, rgba(192,132,252,0.8) 40%, rgba(107,33,168,0.6) 70%, rgba(10,0,16,0.98) 100%);
+  transform: scale(1);
+  animation: portal-shrink 0.8s cubic-bezier(0.55, 0, 0.45, 1) forwards;
+}
+@keyframes portal-shrink { 0% { transform: scale(1); } 100% { transform: scale(0); } }
+
+/* Deck */
+#tarot-stage-wrap { display: flex; flex-direction: column; align-items: center; margin: 2rem auto; }
+#tarot-deck-area { margin-bottom: 3rem; position: relative; }
+#deck-pile {
+  width: 130px; height: 195px; margin: 0 auto;
+  background: linear-gradient(135deg, #1a0040, #2d0060);
+  border: 2.5px solid var(--gold); border-radius: 14px;
+  box-shadow: 0 0 50px rgba(192,132,252,0.5), 0 0 100px rgba(107,33,168,0.35);
+  cursor: pointer; position: relative; transition: all 0.4s ease;
+  animation: deck-float 3s ease-in-out infinite;
+}
+#deck-pile::before { content: ''; position: absolute; inset: 7px; border: 1.5px solid rgba(212,168,67,0.4); border-radius: 9px; }
+#deck-pile::after { content: '✦'; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 2.8rem; color: var(--gold); text-shadow: 0 0 30px var(--glow); }
+#deck-pile:hover { box-shadow: 0 0 70px rgba(212,168,67,0.7), 0 0 140px rgba(192,132,252,0.5); transform: scale(1.05); }
+#deck-pile .deck-label { position: absolute; bottom: -2.5rem; left: 50%; transform: translateX(-50%); white-space: nowrap; color: var(--text-muted); font-size: 0.85rem; letter-spacing: 0.1em; }
+@keyframes deck-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+
+/* Card stage */
+#tarot-stage { display: flex; justify-content: center; align-items: center; gap: 2rem; perspective: 1400px; min-height: 340px; flex-wrap: wrap; opacity: 1; transition: opacity 0.5s ease; }
+.card-slot { width: 155px; height: 235px; flex-shrink: 0; transition: transform 1.2s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.6s ease; cursor: default; }
+#tarot-stage.arc .card-slot:nth-child(1) { transform: translateX(-70px) translateY(-25px) rotateY(-30deg); }
+#tarot-stage.arc .card-slot:nth-child(2) { transform: translateY(18px) rotateY(0deg); }
+#tarot-stage.arc .card-slot:nth-child(3) { transform: translateX(70px) translateY(-25px) rotateY(30deg); }
+.card-inner { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; transition: transform 0.8s cubic-bezier(0.4, 0, 0.2, 1); border-radius: 14px; }
+.card-inner.flipped { transform: rotateY(180deg); }
+
+/* Card back */
+.card-back { position: absolute; inset: 0; backface-visibility: hidden; border-radius: 14px; background: linear-gradient(160deg, #1a0040 0%, #2d0060 50%, #1a0040 100%); border: 2.5px solid var(--border); box-shadow: 0 0 25px rgba(139,92,246,0.45), 0 8px 32px rgba(0,0,0,0.4), inset 0 0 50px rgba(107,33,168,0.2); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.card-back::before { content: ''; position: absolute; inset: 9px; border: 2px solid rgba(212,168,67,0.35); border-radius: 10px; }
+.card-back .geo-ring { position: absolute; border: 1.5px solid rgba(192,132,252,0.2); border-radius: 50%; }
+.card-back .geo-ring:nth-child(1) { width: 90px; height: 90px; }
+.card-back .geo-ring:nth-child(2) { width: 60px; height: 60px; border-color: rgba(192,132,252,0.28); box-shadow: 0 0 0 18px rgba(192,132,252,0.04), 0 0 0 36px rgba(192,132,252,0.02); }
+.card-back .geo-ring:nth-child(3) { width: 30px; height: 30px; border-color: rgba(212,168,67,0.35); }
+.card-back .back-star { position: relative; z-index: 1; font-size: 2.4rem; color: rgba(212,168,67,0.55); text-shadow: 0 0 18px rgba(192,132,252,0.4); }
+
+/* Card face */
+.card-face { position: absolute; inset: 0; backface-visibility: hidden; border-radius: 14px; background: linear-gradient(160deg, #0d0020 0%, #1a0040 30%, #120030 60%, #0d0020 100%); border: 2.5px solid var(--gold); box-shadow: 0 0 30px rgba(192,132,252,0.5), 0 8px 32px rgba(0,0,0,0.4), inset 0 0 40px rgba(107,33,168,0.1); transform: rotateY(180deg); display: flex; flex-direction: column; align-items: center; padding: 0; overflow: hidden; }
+.card-face .face-accent { width: 100%; height: 4px; flex-shrink: 0; background: linear-gradient(90deg, transparent, var(--gold), transparent); opacity: 0.7; }
+.card-face .face-art { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 4rem; filter: drop-shadow(0 0 18px rgba(212,168,67,0.6)) drop-shadow(0 0 35px rgba(192,132,252,0.4)); padding: 8px; position: relative; }
+.card-face .face-art::before { content: ''; position: absolute; width: 80px; height: 80px; border: 1px dashed rgba(192,132,252,0.15); border-radius: 50%; animation: art-rotate 20s linear infinite; }
+@keyframes art-rotate { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.card-face .face-name { font-family: 'Cinzel', serif; font-size: 0.95rem; color: var(--gold); text-align: center; text-shadow: 0 0 12px var(--glow); letter-spacing: 0.08em; margin-bottom: 2px; }
+.card-face .face-name-en { font-size: 0.55rem; color: var(--text-muted); text-align: center; font-style: italic; margin-bottom: 4px; }
+.card-face .face-element { font-size: 0.7rem; color: var(--text-muted); letter-spacing: 0.1em; margin-bottom: 2px; }
+.card-face .face-accent-bottom { width: 60%; height: 1px; background: linear-gradient(90deg, transparent, rgba(212,168,67,0.4), transparent); margin: 4px 0; }
+.card-face .face-keywords { font-size: 0.58rem; color: var(--text); text-align: center; line-height: 1.3; padding: 0 10px 10px; opacity: 0.85; }
+.card-face .face-badge { font-size: 0.6rem; letter-spacing: 0.15em; padding-bottom: 8px; }
+
+/* Reading section */
+#reading-section { max-width: 850px; margin: 3rem auto 2rem; padding: 2.5rem; background: rgba(18,0,37,0.75); border: 1px solid rgba(139,92,246,0.3); border-radius: 18px; backdrop-filter: blur(12px); transition: opacity 0.8s ease, transform 0.6s ease; opacity: 0; transform: translateY(30px); }
+#reading-section.visible { opacity: 1; transform: translateY(0); }
+.reading-card-detail { margin-bottom: 2rem; padding-bottom: 1.5rem; border-bottom: 1px solid rgba(139,92,246,0.2); }
+.reading-card-detail:last-of-type { border-bottom: none; }
+.reading-card-detail .detail-header { display: flex; align-items: center; gap: 0.8rem; margin-bottom: 0.5rem; }
+.reading-card-detail .detail-emoji { font-size: 2rem; filter: drop-shadow(0 0 8px rgba(212,168,67,0.5)); }
+.reading-card-detail h3 { color: var(--gold); font-size: 1.3rem; }
+.reading-card-detail .detail-name { color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.8rem; padding-left: 2.8rem; }
+.reading-card-detail .detail-text { color: var(--text); line-height: 1.95; font-size: 1.05rem; padding-left: 2.8rem; }
+
+/* Analysis blocks */
+.reading-section-block { margin-top: 2rem; padding: 1.8rem; background: rgba(107,33,168,0.08); border: 1px solid rgba(139,92,246,0.2); border-radius: 14px; }
+.reading-section-block h3 { font-size: 1.15rem; color: var(--gold); margin-bottom: 0.9rem; display: flex; align-items: center; gap: 0.5rem; }
+.reading-section-block .block-text { color: var(--text); line-height: 2; font-size: 1rem; }
+.element-analysis { display: flex; justify-content: center; gap: 1.2rem; margin: 1rem 0; flex-wrap: wrap; }
+.element-badge { padding: 0.6rem 1.2rem; border-radius: 25px; border: 1px solid var(--border); font-size: 0.85rem; background: rgba(18,0,37,0.6); }
+.element-badge.dominant { border-color: var(--gold); background: rgba(212,168,67,0.12); box-shadow: 0 0 18px rgba(212,168,67,0.25); }
+.oracle-block { background: rgba(212,168,67,0.06); border-color: rgba(212,168,67,0.25); text-align: center; }
+.oracle-line { font-family: 'Cinzel', serif; font-size: 1.1rem; color: var(--gold); font-style: italic; line-height: 2; text-shadow: 0 0 10px rgba(192,132,252,0.3); }
+.lucky-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.lucky-item { padding: 1rem; background: rgba(18,0,37,0.5); border: 1px solid rgba(139,92,246,0.2); border-radius: 10px; display: flex; flex-direction: column; gap: 0.3rem; }
+.lucky-label { font-size: 0.8rem; color: var(--text-muted); letter-spacing: 0.05em; }
+.lucky-value { font-size: 0.95rem; color: var(--gold); font-weight: 600; }
+
+/* Xingxiu */
+#xingxiu-form { max-width: 520px; margin: 4rem auto 2rem; padding: 2.8rem; background: rgba(18,0,37,0.75); border: 1px solid rgba(139,92,246,0.3); border-radius: 18px; backdrop-filter: blur(12px); text-align: center; }
+#xingxiu-form label { display: block; color: var(--gold); font-size: 1.3rem; margin-bottom: 1.5rem; letter-spacing: 0.1em; }
+.date-inputs { display: flex; gap: 1rem; justify-content: center; margin-bottom: 1.8rem; }
+.date-inputs input { width: 95px; padding: 0.9rem; background: rgba(10,0,16,0.8); border: 1.5px solid var(--border); border-radius: 10px; color: var(--text); font-size: 1.1rem; text-align: center; font-family: inherit; transition: all 0.3s; }
+.date-inputs input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 20px rgba(192,132,252,0.35); }
+#xin-submit { padding: 1rem 2.8rem; background: linear-gradient(135deg, rgba(107,33,168,0.65), rgba(139,92,246,0.45)); border: 2px solid var(--gold); color: var(--gold); font-family: 'Cinzel', serif; font-size: 1.15rem; border-radius: 50px; cursor: pointer; letter-spacing: 0.12em; transition: all 0.3s; }
+#xin-submit:hover { background: linear-gradient(135deg, rgba(139,92,246,0.85), rgba(192,132,252,0.65)); box-shadow: 0 0 35px rgba(212,168,67,0.55); transform: scale(1.04); }
+#xingxiu-result { max-width: 680px; margin: 2rem auto 3rem; padding: 2.5rem; background: rgba(18,0,37,0.75); border: 1px solid rgba(139,92,246,0.3); border-radius: 18px; backdrop-filter: blur(12px); opacity: 0; transform: translateY(20px); transition: all 0.7s ease; }
+#xingxiu-result.visible { opacity: 1; transform: translateY(0); }
+.xingxiu-header { text-align: center; margin-bottom: 1.5rem; }
+.xingxiu-symbol { font-size: 5.5rem; margin-bottom: 0.5rem; text-shadow: 0 0 45px var(--glow); }
+.xingxiu-name-full { font-size: 2.2rem; color: var(--gold); font-family: 'Cinzel', serif; }
+.xingxiu-beast { display: inline-block; padding: 0.5rem 1.4rem; border-radius: 25px; border: 1px solid var(--border); font-size: 0.95rem; margin-top: 0.6rem; }
+.xingxiu-detail { margin-top: 1.5rem; }
+.xingxiu-detail .detail-row { display: flex; justify-content: space-between; padding: 0.8rem 0; border-bottom: 1px solid rgba(139,92,246,0.15); }
+.detail-row .label { color: var(--text-muted); font-size: 0.95rem; }
+.detail-row .value { color: var(--text); text-align: right; max-width: 65%; }
+.xingxiu-section { margin-top: 1.5rem; }
+.xingxiu-section h4 { color: var(--gold); font-size: 1.15rem; margin-bottom: 0.6rem; }
+.xingxiu-section p { color: var(--text); line-height: 1.95; font-size: 1.02rem; }
+
+/* Sparkles */
+.sparkle { position: fixed; pointer-events: none; z-index: 500; animation: sparkle-fly 1s ease-out forwards; }
+@keyframes sparkle-fly { 0% { opacity: 1; transform: translate(0, 0) scale(1) rotate(0deg); } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0) rotate(var(--rot)); } }
+
+/* Responsive */
+@media (max-width: 768px) {
+  .screen { padding: 1rem; }
+  .screen-title { font-size: 1.6rem; }
+  .screen-subtitle { font-size: 0.85rem; }
+  #tarot-stage { gap: 0.6rem; min-height: 260px; }
+  .card-slot { width: 100px; height: 152px; }
+  #tarot-stage.arc .card-slot:nth-child(1) { transform: translateX(-35px) translateY(-18px) rotateY(-22deg); }
+  #tarot-stage.arc .card-slot:nth-child(3) { transform: translateX(35px) translateY(-18px) rotateY(22deg); }
+  .card-face .face-art { font-size: 2.6rem; }
+  .card-face .face-name { font-size: 0.7rem; }
+  .card-face .face-name-en { font-size: 0.45rem; }
+  .card-face .face-keywords { font-size: 0.48rem; }
+  .date-inputs { flex-direction: column; align-items: center; }
+  .date-inputs input { width: 75%; }
+  #reading-section { padding: 1.2rem; margin: 2rem 0.5rem; }
+  #deck-pile { width: 100px; height: 150px; }
+  .lucky-grid { grid-template-columns: 1fr; }
+  .reading-section-block { padding: 1.2rem; }
+}
+.retry-btn {
+  padding: 0.8rem 2.5rem;
+  background: rgba(107,33,168,0.45);
+  border: 1.5px solid var(--border);
+  color: var(--text);
+  border-radius: 30px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 1rem;
+  letter-spacing: 0.08em;
+  transition: all 0.3s;
+}
+.retry-btn:hover {
+  background: rgba(139,92,246,0.7);
+  box-shadow: 0 0 25px rgba(192,132,252,0.4);
+}
+</style>
+</head>
+<body>
+<canvas id="starfield"></canvas>
+<div id="portal-entrance"><div class="circle"></div></div>
+<div id="app">
+  <div id="tarot-screen" class="screen active">
+    <button id="nav-toggle" class="nav-star" title="星宿查询">☆</button>
+    <h1 class="screen-title">🔮 塔罗占卜</h1>
+    <p class="screen-subtitle">命运之轮正在转动 · 点击牌叠抽取三张牌</p>
+    <div id="tarot-stage-wrap">
+      <div id="tarot-deck-area">
+        <div id="deck-pile"><span class="deck-label">点击抽牌</span></div>
+      </div>
+      <div id="tarot-stage" style="display:none;"></div>
+    </div>
+    <div id="reading-section"></div>
+  </div>
+  <div id="xingxiu-screen" class="screen">
+    <button id="nav-toggle-x" class="nav-star" title="塔罗占卜">🔮</button>
+    <h1 class="screen-title">✨ 二十八星宿</h1>
+    <p class="screen-subtitle">输入阳历生日，探寻你与星辰的古老联结</p>
+    <div id="xingxiu-form">
+      <label>请输入你的出生日期（阳历）</label>
+      <div class="date-inputs">
+        <input type="number" id="xin-year" placeholder="年份" min="1901" max="2100">
+        <input type="number" id="xin-month" placeholder="月份" min="1" max="12">
+        <input type="number" id="xin-day" placeholder="日期" min="1" max="31">
+      </div>
+      <button id="xin-submit">🔍 查询我的星宿</button>
+    </div>
+    <div id="xingxiu-result"></div>
+  </div>
+</div>
+<script>
+// ============ STARFIELD ============
+class Starfield {
+  constructor(canvas) {
+    this.canvas = canvas; this.ctx = canvas.getContext('2d'); this.stars = [];
+    this.resize(); window.addEventListener('resize', () => this.resize());
+    this.initStars(250); this.animate();
+  }
+  resize() { this.canvas.width = window.innerWidth; this.canvas.height = window.innerHeight; }
+  initStars(count) {
+    for (let i = 0; i < count; i++) {
+      this.stars.push({ x: Math.random() * this.canvas.width, y: Math.random() * this.canvas.height, size: Math.random() * 2.2 + 0.3, speed: Math.random() * 0.9 + 0.15, opacity: Math.random() * 0.7 + 0.3, trailLen: Math.floor(Math.random() * 35 + 8), trail: [], isPurple: Math.random() < 0.18 });
+    }
+    for (let s of this.stars) {
+      if (Math.random() < 0.65) { s.x = this.canvas.width * 0.5 + Math.random() * this.canvas.width * 0.5; s.y = Math.random() * this.canvas.height * 0.35; }
+    }
+  }
+  animate() {
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    for (let s of this.stars) {
+      s.x -= s.speed * 0.5; s.y += s.speed * 0.7;
+      s.trail.unshift({ x: s.x, y: s.y }); if (s.trail.length > s.trailLen) s.trail.pop();
+      for (let i = 0; i < s.trail.length; i++) {
+        const t = s.trail[i], alpha = (1 - i / s.trail.length) * s.opacity * 0.35, r = s.size * (1 - i / s.trail.length);
+        this.ctx.beginPath(); this.ctx.arc(t.x, t.y, Math.max(0.3, r), 0, Math.PI * 2);
+        this.ctx.fillStyle = s.isPurple ? 'rgba(192,132,252,' + alpha + ')' : 'rgba(255,255,255,' + alpha + ')';
+        this.ctx.fill();
+      }
+      if (s.isPurple) {
+        const glow = this.ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.size * 5);
+        glow.addColorStop(0, 'rgba(192,132,252,' + (s.opacity * 0.7) + ')'); glow.addColorStop(1, 'rgba(192,132,252,0)');
+        this.ctx.beginPath(); this.ctx.arc(s.x, s.y, s.size * 5, 0, Math.PI * 2); this.ctx.fillStyle = glow; this.ctx.fill();
+      }
+      this.ctx.beginPath(); this.ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+      this.ctx.fillStyle = s.isPurple ? 'rgba(192,132,252,' + s.opacity + ')' : 'rgba(255,255,255,' + s.opacity + ')';
+      this.ctx.fill();
+      if (s.x < -15 || s.y > this.canvas.height + 15) { s.x = this.canvas.width + Math.random() * 60; s.y = Math.random() * this.canvas.height * 0.3; s.trail = []; }
+    }
+    requestAnimationFrame(() => this.animate());
+  }
+}
+
+// ============ SPARKLES ============
+function spawnSparkles(x, y, count, spread) {
+  const emojis = ['✨','⭐','💫','🌟','🔮','💜','⚡','🌙'];
+  for (let i = 0; i < count; i++) {
+    const el = document.createElement('span'); el.className = 'sparkle';
+    el.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+    el.style.left = x + 'px'; el.style.top = y + 'px';
+    el.style.setProperty('--dx', (Math.random() - 0.5) * spread + 'px');
+    el.style.setProperty('--dy', (Math.random() - 0.5) * spread - 60 + 'px');
+    el.style.setProperty('--rot', (Math.random() * 720 - 360) + 'deg');
+    el.style.animationDuration = (0.7 + Math.random() * 1) + 's';
+    el.style.animationDelay = Math.random() * 0.2 + 's';
+    el.style.fontSize = (0.7 + Math.random() * 2) + 'rem';
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 1500);
+  }
+}
+
+// ============ MAJOR ARCANA DATA ============
+const MAJOR_ARCANA = [
+  { id:0, name:"愚者", nameEn:"The Fool", element:"风", emoji:"🌟",
+    keywords:["开始","冒险","天真","自由"],
+    upright:"【总体释义】新的开始正在召唤你。愚者是塔罗中最勇敢的一张牌——他明知前方是悬崖，依然带着信念迈出脚步。你现在正站在人生的新起点，前方充满无限可能。不要过度分析，不要等待完美时机，此刻就是最好的出发时刻。宇宙在守护着你，信任这场旅程。\n\n【感情方面】如果你是单身，一段意想不到的缘分正在靠近——它可能来自一个你从未预想过的方向。已有伴侣的你，关系即将进入新鲜而令人兴奋的阶段，也许是一次旅行、一个新计划，或是对彼此的重新发现。保持开放和天真的心。\n\n【事业发展】新的职业机会、创业想法或项目正在萌芽。也许你一直想做却不敢做的事情，现在就是行动的时候。不要被经验不足吓退——愚者的勇气本身就是最大的资本。跨出舒适区，你会惊讶于自己的潜力。\n\n【灵性指引】回归赤子之心。卸下过去的包袱和未来的焦虑，活在当下这一刻。世界是一张白纸，而你是执笔的人。",
+    reversed:"【总体警示】你可能正处于冲动或鲁莽的边缘。逆位的愚者提醒你：勇气固然可贵，但没有方向的冒险只会让你跌入深渊。你忽略了一些重要的细节和警告信号。停下来，深呼吸，重新审视你的计划——现在不是闭眼跳崖的时候。\n\n【感情警示】你可能因为一时冲动而做出伤害关系的行为，或是被一个看似美好却不可靠的人吸引。单身的你需要看清对方的真实面目再投入感情。已有伴侣的你，避免因任性而引发不必要的争执。\n\n【事业警示】想法虽好但计划不够周全。不要急着辞职或做出重大决定，先做好功课。风险评估是必要步骤，否则美好愿景可能变成失败教训。\n\n【成长课题】学会在自由和责任之间找到平衡。冒险精神需要与理性思量共存，这才是真正的成长。" },
+  { id:1, name:"魔术师", nameEn:"The Magician", element:"风", emoji:"✨",
+    keywords:["创造","技能","意志","显化"],
+    upright:"【总体释义】你是自己命运的创造者。魔术师象征着将想法转化为现实的神奇力量——而这一切都在你的掌握之中。你拥有所有必要的资源和才能：智慧（宝剑）、情感（圣杯）、行动力（权杖）和物质基础（星币）。现在不是等待奇迹的时候，而是亲手创造奇迹的时候。专注于你的目标，用意志力将梦想显化。\n\n【感情方面】单身者拥有强大的吸引力，你的自信和魅力令人在人群中注意到你。主动出击会收获惊喜。有伴侣者，现在是改善沟通的黄金时期——用真诚和创意重新点燃关系的火花。\n\n【事业发展】你的专业技能和才华正在被看见。面试、谈判、演讲都会如有神助。如果你在考虑创业或启动新项目，这是最佳时机。发挥你的创造力，世界是你的舞台。\n\n【灵性指引】你与宇宙的力量是相通的。你所说的每一句话、每一个念头都在塑造你的现实。选择积极、有建设性的信念，你将见证神奇。",
+    reversed:"【总体警示】你拥有力量，但可能正将它用在错误的方向。逆位魔术师暗示欺骗、操纵或才能的浪费。也许有人在对你隐瞒真相，或者你在欺骗自己。技巧和话术可以暂时蒙混过关，但真正的成就需要诚实和正直。\n\n【感情警示】关系中可能存在隐瞒或不诚实。警惕甜言蜜语却缺乏行动的人。如果你在关系中使用了操纵手段，现在该反省了——建立在虚假基础上的感情终将崩塌。\n\n【事业警示】你的才能可能被低估或误用。不要急功近利走捷径，脚踏实地才是长久之道。小心职场中的暗箱操作或不诚信的合作方。\n\n【成长课题】真正的力量来自真诚。评估你如何使用自己的才能——是为了利己还是利他？重新校准你的道德罗盘。" },
+  { id:2, name:"女祭司", nameEn:"The High Priestess", element:"水", emoji:"🌙",
+    keywords:["直觉","潜意识","神秘","智慧"],
+    upright:"【总体释义】答案不在外界，而在你内心深处。女祭司是潜意识的守护者，她告诉你是时候安静下来，聆听内在的声音了。你提出的问题，答案早已存在于你心中——只是被理性和外界的噪音掩盖了。相信你的直觉，相信那些说不清道不明的感觉。有些事情尚未到揭晓的时刻，保持耐心，宇宙会在最恰当的时机让真相浮现。\n\n【感情方面】单身者，你的直觉已经告诉你那个人是否值得等待。信任你的第六感，它比任何分析都准确。已有伴侣者，关系中有些未说出口的话需要被倾听——用心去感受对方的未言之语。\n\n【事业发展】这是一个向内积累的阶段。表面上看也许没有什么进展，但深层的学习和准备正在进行。适合研究、写作、规划和提升专业技能。不要急于求成。\n\n【灵性指引】探索你的梦境、灵感和直觉。冥想、日记和内省是此刻最好的修行。在你的内心深处，住着一位无所不知的智者——学会与她对话。",
+    reversed:"【总体警示】你可能正在忽略自己的直觉。也许你知道真相是什么，却选择了逃避或否认。太多的理性分析和外部意见让你离内在智慧越来越远。也可能有人对你有所隐瞒——那个你不愿面对的事实，正在暗处影响着你的决定。\n\n【感情警示】关系中存在被隐藏的信息。你是否在忽略某些红旗信号？或者你内心知道这段关系不对劲，却不舍得放手？诚实面对自己的感受。\n\n【事业警示】信息不透明可能是最大的风险。不要在没有充分了解的情况下做出重要决策。你需要更多时间进行背后调研。\n\n【成长课题】重新与你内在的声音连接。关掉外界的噪音，静坐片刻——你第一个感受到的念头，就是答案。" },
+  { id:3, name:"皇后", nameEn:"The Empress", element:"土", emoji:"👑",
+    keywords:["丰饶","滋养","创造","母性"],
+    upright:"【总体释义】丰盛与滋养的能量正在涌入你的生命。皇后是一切美好事物的化身——爱、美、自然、创造力和感官享受。这是收获的季节，你之前的耕耘即将结出甜美的果实。让自己沉浸在大自然的怀抱中，感受生命的美好。拥抱你的创造力和温柔力量，这不会让你软弱，反而让你不可战胜。\n\n【感情方面】爱正在盛开。单身者散发着令人无法抗拒的温暖光芒，容易吸引到成熟、温柔的对象。有伴侣者，关系进入温暖而充实的阶段——也许是组建家庭、添置新居或共同创造美好的事物。多给对方爱的滋养。\n\n【事业发展】创意工作者将迎来高产期。你的作品充满温度和美感，能深深打动人心。适合投资、扩张业务、美化你的工作环境。财运上升，特别是与艺术、美、自然相关的领域。\n\n【灵性指引】你就是爱的化身。学会无条件地接纳自己——包括你所有的美好和不完美。当你滋养自己，你也滋养了整个世界。",
+    reversed:"【总体警示】你可能正处于能量枯竭的状态。过度付出而没有给自己充电、过度依赖他人而忽略自我价值。创意被封堵，对生活失去了热情。也许是时候问自己：你多久没有真正关爱自己了？\n\n【感情警示】关系中可能存在过度依赖或失去自我的情况。你在关系中是否太过滋养对方而忘记了自我？或是否在利用情感控制他人？需要重新建立健康的界限。\n\n【事业警示】创造力枯竭或项目迟迟不见成果。可能过于关注细节而失去了大局。回归自然，给自己放个假——灵感往往在不经意间降临。\n\n【成长课题】学会先爱自己再爱他人。你的价值不来自你给了别人什么，而来自你是谁。重新与大自然建立联结。" },
+  { id:4, name:"皇帝", nameEn:"The Emperor", element:"火", emoji:"🏰",
+    keywords:["权威","结构","掌控","稳定"],
+    upright:"【总体释义】秩序、纪律和领导力是当下的主题。皇帝代表着稳固的权威和理性的力量。混乱的局面需要你来掌舵——用清晰的规则和坚定的执行力建立秩序。你拥有掌控一切的能力，但真正的领导力来自责任感和对大局的把控，而非单纯的控制欲。稳扎稳打，步步为营，你的王国将在你的治理下繁荣昌盛。\n\n【感情方面】单身者可能吸引到年长、成熟、有社会地位的伴侣。这段关系建立在稳定和承诺之上，而非一时冲动。已有伴侣者，关系中需要更清晰的规则和承诺——也许是婚姻、共同资产规划等实质性进展。\n\n【事业发展】晋升、创业、负责重要项目——你正处在事业的上升期。展示你的领导力、责任感和大局观。上级和贵人会注意到你。适合制定长期职业规划。\n\n【灵性指引】建立你的内在秩序。自律带来真正的自由。当你驯服了内心的混乱，你就有能力在外在世界创造持久的成功。",
+    reversed:"【总体警示】权力失控或滥用权力是逆位皇帝的核心警告。你可能过于独断专行，对他人的意见置若罔闻；或者正好相反——你完全失去了对生活的掌控，感到无力和迷茫。审视你对权力的态度：你是否在用控制来掩盖内心的不安？\n\n【感情警示】关系中可能出现控制欲过强的问题。一方试图支配另一方，或关系变得僵硬而缺乏温度。家庭中的权威角色需要反思——爱不能被命令，只能被给予。\n\n【事业警示】小心职场霸凌或权力斗争。你可能遇到了一个独裁型的上司，或自己在管理中过于严苛。纪律很重要，但灵活变通同样不可或缺。\n\n【成长课题】真正的权威不来自控制他人，而来自自律和责任感。放下对掌控一切的执念，学会与不确定性共处。" },
+  { id:5, name:"教皇", nameEn:"The Hierophant", element:"土", emoji:"📜",
+    keywords:["传统","信仰","教导","规范"],
+    upright:"【总体释义】遵从既定的路径往往能带来最稳妥的成长。教皇象征着智慧的传承——导师、教育机构、精神信仰和传统价值。你现在需要向有经验的人学习，或是遵循一套经过验证的体系。这不意味着你要放弃自我，而是在前人的智慧之上建立你自己的理解。也许你正在考虑深造、拜师，或是寻找精神上的归属。\n\n【感情方面】传统的关系模式可能更适合当下的你。单身者可能通过相亲、长辈介绍或在学习和文化场合遇到合适的对象。已有伴侣者，可以考虑按照传统的方式推进关系——见家长、订婚、结婚等。\n\n【事业发展】寻求导师的指导是明智之选。加入行业协会、考取专业认证、接受系统培训——这些都将为你的职业生涯打下坚实基础。适合教育、文化、咨询、公益等领域。\n\n【灵性指引】寻找属于你的精神共同体。你不需要独自探索一切——有一条前人的道路等你踏上。但记住：最终的真理需要你亲自验证。",
+    reversed:"【总体警示】规则和传统正在束缚你。逆位教皇暗示你需要打破常规，质疑权威。也许你一直在遵循别人的期待——父母的、社会的、上司的——却忘记问自己真正想要什么。不是所有的规则都值得遵守，不是所有的权威都值得信任。\n\n【感情警示】你可能被传统观念或家庭压力左右了感情选择。一段不符合常规标准的关系未必就是错的。勇敢追求你真正想要的爱情，而非别人眼中合适的爱情。\n\n【事业警示】企业官僚主义或僵化的制度可能正在扼杀你的创造力。也许你需要的不是循规蹈矩，而是另辟蹊径。考虑跳出体制或尝试非传统的职业路径。\n\n【成长课题】你是你自己的最高权威。所有外在的教条都应经过你内心的验证。找到属于你自己的真理。" },
+  { id:6, name:"恋人", nameEn:"The Lovers", element:"风", emoji:"💕",
+    keywords:["选择","关系","和谐","结合"],
+    upright:"【总体释义】一个重要的选择摆在你面前——而且这个选择必须基于爱和真实的价值观，而非功利或恐惧。恋人之牌象征的不仅仅是爱情，更代表着生命中的重大抉择。两条路在你面前展开，一条安全稳妥，一条通向内心真正的渴望。请选择后者。你正在与另一个灵魂发生深刻的共鸣——无论是爱人、合作伙伴还是内在的另一个自己。\n\n【感情方面】这是塔罗中最强有力的爱情信号。单身者将遇到一个与你灵魂共鸣的人，这种联结超越了外表的吸引，是深层的契合。已有伴侣者关系进入更高的阶段——更深的信任、更有意义的承诺、或是重新点燃最初的激情。\n\n【事业发展】你正面临一个重大的职业抉择。也许在两个工作机会间犹豫，或是在安稳和激情之间摇摆。选择那件让你心之所向的事。合作关系、合伙创业也都受到祝福。\n\n【灵性指引】爱是宇宙最强大的力量。每一个抉择都是你对自己和对世界的爱的表达。当你以爱为出发点，你的选择永远不会错。",
+    reversed:"【总体警示】你正在逃避一个艰难但必要的选择。或者你做了一个违背自己价值观的决定，内心充满了矛盾和愧疚。关系中的不和谐正在升级——也许是沟通的断裂、价值观的冲突，或是第三方的干扰。你需要直面这些裂痕，选择性忽视只会让伤口更深。\n\n【感情警示】关系中存在不忠诚的风险或已出现裂痕。也许是价值观的不合，也许是外界的诱惑。你需要在这段关系中做出诚实的选择：是修复还是放手。不要同时踩两条船。\n\n【事业警示】合伙关系可能出现问题，或你正面临道德困境——一个机会虽然诱人但可能违背你的原则。坚持你的价值观，短期的利益不值得长期的良心不安。\n\n【成长课题】你的选择和你的价值观是否一致？每当你背弃自己，生命就会产生裂痕。对自己诚实是最高形式的自爱。" },
+  { id:7, name:"战车", nameEn:"The Chariot", element:"水", emoji:"🏆",
+    keywords:["胜利","意志","掌控","前进"],
+    upright:"【总体释义】胜利在望，但需要你全神贯注地驾驭内心的对立力量。战车代表着意志力的胜利——那两头拉扯的斯芬克斯象征着理性与情感、冲动与克制之间的张力。你不需要消除这种张力，而是要用强大的意志力驾驭它们，将它们转化为前进的动力。保持你当前的方向，不要被途中的干扰分心。你是自己的驾驭者。\n\n【感情方面】如果你一直在两个对象间犹豫不决，现在是做出决断的时候了。已有伴侣者可能需要解决关系中方向不一致的问题——但通过共同的意志力，你们可以驶向同一个目的地。\n\n【事业发展】这是一个快速推进的时期。项目加速、业绩增长、职位晋升——只要你保持专注和决心。竞争激烈的环境中你具有优势。出差、外派或涉及交通和物流的工作特别有利。\n\n【灵性指引】你内在有多股力量在同时运作——有勇敢的、有恐惧的、有渴望的、有怀疑的。真正的强大不是消除它们，而是学会驾驭它们。你是战车的驾驭者，而不是拉车的野兽。",
+    reversed:"【总体警示】你正在失控——也许是局势超出了你的掌控，也许是内在的冲突让你寸步难行。逆位战车可能意味着：计划受阻、方向偏离、或是被自己的情绪冲垮了理智。停下来重新调整，强行前进只会翻车。\n\n【感情警示】感情中的拉锯战正在消耗你们。一方想走、一方想留——或者双方都在不同方向上使力。需要诚实地沟通彼此的真实需求，而不是互相角力。\n\n【事业警示】项目进展不顺利，遇到了难以逾越的障碍。可能是竞争对手的强力阻击，或是内部团队的分歧。暂时退后一步重新评估战略，比硬碰硬更明智。\n\n【成长课题】承认有些事情不在你的掌控之中并不是软弱，而是一种智慧。学会放手，让更高层次的力量来接管方向。" },
+  { id:8, name:"力量", nameEn:"Strength", element:"火", emoji:"🦁",
+    keywords:["勇气","耐心","内在力量","温柔"],
+    upright:"【总体释义】真正的力量不是征服，而是驯服。你不需要用暴力压制内心的恐惧和欲望——用温柔的耐心与它们共处，你就能将它们转化为最强大的盟友。那个看似凶猛的内在野兽，实际上只是需要被看见和被理解。你比你想象的更强大，而这种力量是柔和的、持久的、不可动摇的。\n\n【感情方面】用温柔化解冲突。在关系中，强硬的态度往往只会激起更多对抗，而你的耐心和同理心才是真正的力量。单身者，你的内在力量和平静会吸引真正成熟的伴侣。有伴侣者，用理解和包容来面对关系中的挑战。\n\n【事业发展】你面对着一个困难的项目或一个难缠的对手。不要正面硬碰——用你的智慧和耐心去化解。最适合此刻的策略是以柔克刚。你的专业能力和韧性会被人看到。\n\n【灵性指引】与你的阴影做朋友。你不必成为完美无缺的人——拥抱你的不完美，你会发现它们正是你力量的来源。当你不再与自己为敌，你就变得无坚不摧。",
+    reversed:"【总体警示】你可能正在感到脆弱、无力和自我怀疑。也许是某个挫折动摇了你的信心，也许是内在的恐惧占了上风。或者你正在走向另一个极端——用暴力和强硬来掩盖内心的软弱。这两种状态都说明你与自己内在的力量失去了联结。\n\n【感情警示】关系中可能出现情绪失控、不健康的依赖或控制行为。你的不安全感可能正在伤害你所爱的人。学会在寻求安慰和独立之间找到平衡。\n\n【事业警示】自信心不足影响你的表现。你可能正在让恐惧阻止你争取应得的机会。或者你表现得过于咄咄逼人，反而适得其反。\n\n【成长课题】力量源自自我接纳。当你停止与自己的缺点作战，你的内在力量就会回归。给自己一个拥抱——你已经足够好了。" },
+  { id:9, name:"隐士", nameEn:"The Hermit", element:"土", emoji:"🏮",
+    keywords:["内省","独处","智慧","指引"],
+    upright:"【总体释义】是时候从喧嚣的世界中抽离，回归内在的宁静了。隐士手持明灯站在山巅——他不是在逃避世界，而是站在更高的视角审视生命的真谛。独处不等于孤独。在这段内省的时光里，你会发现自己真正想要的是什么。不要急着向外寻找答案：你提着的灯，就是答案所在。\n\n【感情方面】也许你需要从关系中暂时退后一步，给自己一些独处的时间来理清真实的感受。单身者，这是一段自我探索的黄金期——先与自己建立深刻的联结，才能吸引到真正匹配的人。\n\n【事业发展】适合深耕专业领域、研究、学习新技能。这不是向外扩张的时机，而是向内积累的阶段。寻找一位导师或顾问会给你巨大帮助。你可能会发现职业上的真正志趣所在。\n\n【灵性指引】你不需要更多的信息——你需要的是更深的洞察。每天留出静默的时间，让内在的智慧从喧嚣下浮现。你的灵魂知道方向。",
+    reversed:"【总体警示】你可能正在用独处作为逃避的借口。回避问题不会让它们消失，把自己关起来也不会让智慧自动降临。或者你陷入了过度反省的泥潭——在脑海中反复咀嚼同样的问题却找不到出口。是时候重新与社会建立连接了。\n\n【感情警示】你是否在感情中筑起了高墙？害怕受伤而拒绝亲密关系，最终只会让你更加孤独。给值得信任的人一个走近你的机会。\n\n【事业警示】过于孤立可能导致你错失合作的机会和信息。不要拒绝同事和同行的帮助。社交网络也是职业资本的一部分。\n\n【成长课题】智者也需要与他人分享智慧。走出你的洞穴——世界需要你的光。" },
+  { id:10, name:"命运之轮", nameEn:"Wheel of Fortune", element:"火", emoji:"🎡",
+    keywords:["命运","转折","循环","契机"],
+    upright:"【总体释义】命运的巨轮正在转动！变化是宇宙唯一不变的法则，而你正处在上升的周期中。也许有一些看似偶然的事件正在发生——但你要知道，没有什么是偶然的。这是一股比你更大的力量在运作。顺势而为，抓住命运递来的橄榄枝。好运正在向你走来，但你需要保持开放的心态去认出它、接纳它。\n\n【感情方面】缘分正在悄然变化。单身者可能通过巧合的方式遇到一个重要的人——一次偶然的相遇可能改变你的人生。有伴侣者，关系可能迎来一个转折点——搬家、怀孕、或一个重大的共同决定。\n\n【事业发展】意外的机会、突然的转机、幸运的突破——这些都不是纯粹的运气，而是你过去积累的能量正在释放。保持警觉，机会可能伪装成不起眼的小事。投资、跳槽都可能迎来有利的变局。\n\n【灵性指引】你是宇宙之轮的一部分。在某个层面，所有的发生都是为你而来。信任生命的节奏——有上升就有下降，有播种就有收获。你正处在上升之弧。",
+    reversed:"【总体警示】你正在经历一段运势的低谷。这并非惩罚，而是宇宙在教你某些必要的功课。霉运连连、计划受阻、意外的变故——这些都在提示你需要改变某些固有的模式了。好消息是：轮子不会永远停在底部。从挫折中汲取智慧，为下一轮上升积蓄力量。\n\n【感情警示】关系中可能遭遇不可抗力——也许是时机不对，也许是外部因素干扰。有些缘分注定只是生命中的过客，不必强求。\n\n【事业警示】计划赶不上变化。你可能遭遇裁员、项目夭折或市场变化。在这些动荡中，你需要的是灵活性而非固执。\n\n【成长课题】有些事你无法控制——学会在这份不确定中找到内心的定力。当外在的轮子在转动，内在的锚点才是你真正的依靠。" },
+  { id:11, name:"正义", nameEn:"Justice", element:"风", emoji:"⚖️",
+    keywords:["公正","真理","因果","平衡"],
+    upright:"【总体释义】宇宙的天平正在校准。种什么因，得什么果——正义牌向你揭示了这个永恒不变的真理。如果你的行为是正直的，公正的回报即将到来。如果你曾做过不义之事，现在也是弥补和修正的时机。法律事务、合同签署、正式协议都受到此牌的支持。真相将被揭示，一切都会被放在阳光下审视。\n\n【感情方面】关系中的不平衡正在被校准。如果你在关系中付出多于收获，天平将恢复平衡。如果存在不公或背叛，真相将浮出水面。这是在关系中建立公平规则和清晰界限的时机。\n\n【事业发展】法律和合同事宜将得到公正的处理。你的努力将得到应有的回报——晋升或加薪是基于你的真实贡献。如果你在争取自己的权益，正义站在你这一方。\n\n【灵性指引】诚实是最高形式的智慧。当你对自己完全诚实时，宇宙也会对你诚实。检视你的因果——你种下的种子决定了你将收获的果实。",
+    reversed:"【总体警示】不公正正在发生——也许是对你的，也许是你对别人的。法律纠纷可能出现不利结果，或者有人在背后做了不轨之事却未被惩罚。也可能暗示你正在逃避自己的责任和后果。因果不虚，即使暂时看似逃脱了，宇宙的天平终将校准。\n\n【感情警示】关系中存在严重的不平衡——某一方可能正在受到不公正的对待。或者你对自己和伴侣都不够诚实。心口不一会让裂痕越来越深。\n\n【事业警示】小心职场中的不公平待遇。你的成果可能被他人据为己有，或你的权益被侵犯。合同纠纷、法律风险需要特别关注。\n\n【成长课题】面对你一直在逃避的那个真相。也许你知道自己在哪里亏欠了别人或亏欠了自己。现在弥补还来得及。" },
+  { id:12, name:"倒吊人", nameEn:"The Hanged Man", element:"水", emoji:"🔮",
+    keywords:["牺牲","换个视角","等待","放下"],
+    upright:"【总体释义】世界颠倒了——但这正是你需要的视角。倒吊人自愿将自己悬挂在树上，他脸上的不是痛苦而是宁静。他在告诉我们：有些事情，只有当你愿意颠倒过来看时，才能看到真相。暂时的停滞和牺牲并非毫无意义——它们是你灵魂主动选择的功课。不必挣扎，放手让宇宙接管。在最深的静默中，最深刻的洞见会浮现。\n\n【感情方面】你也许需要为了关系做出某种牺牲或让步——但这并非失去，而是一种更深层次的给予。单身者，与其急着寻找，不如先安住在自己的状态里——对的人会在你不再追逐时出现。\n\n【事业发展】可能进入了瓶颈期。项目停滞、等待消息、或需要暂时退居二线。不要把这看作是失败——这是必要的酝酿阶段。利用这段时间换个角度看问题。\n\n【灵性指引】你不需要做什么。你只需要存在。最深刻的智慧往往在我们放下掌控的那一刻降临。这一次，让宇宙来掌舵。",
+    reversed:"【总体警示】你可能正在抗拒一个必要的停顿或牺牲。你挣扎、反抗、试图逃避——但这些抗拒只会延长痛苦。或者你已经陷入了无谓的自我牺牲中，为了不值得的人事物消耗自己。停下来问自己：这个牺牲真的有意义吗？还是你只是害怕做出真正的改变？\n\n【感情警示】你是否在为一个不值得的人不断牺牲自己？醒醒吧——你所谓的奉献可能只是对方眼中的理所当然。另一面，你是否在逃避对关系的真正投入？\n\n【事业警示】停滞期延长是因为你拒绝接受现实。与其抱怨环境不公，不如利用这段时间进行内在的调整和学习。\n\n【成长课题】放下不是放弃。放下你的执念、你的预设、你的控制。真正的力量有时在于不动。" },
+  { id:13, name:"死神", nameEn:"Death", element:"水", emoji:"💀",
+    keywords:["结束","转变","重生","释放"],
+    upright:"【总体释义】不必恐惧这张牌——死神带来的不是真正的死亡，而是旧事物的终结和新生命的开始。一段关系、一份工作、一种生活方式、一个旧的自我——某个章节正在落幕。这是宇宙在帮你清理不再服务于你的一切。像蛇蜕皮一样，脱去旧的外壳，迎接焕然一新的自己。不要抗拒这个过程：没有结束，就没有新的开始。\n\n【感情方面】一段不适合的感情可能正在走向终点。虽然痛苦，但这是必要的清理——为真正适合你的人腾出空间。单身者，你需要先彻底放下旧情，才能真正迎接新的人。有伴侣者，关系可能经历一次深刻的转型。\n\n【事业发展】离职、转行、项目终结——这些表面上看似失败，实则是命运在为你重新定向。一份你已不再热爱的工作的结束，恰恰是你真正事业的开始。\n\n【灵性指引】死亡是最伟大的老师。它教会我们放手、教会我们珍惜、教会我们活在当下。向你生命中已完成使命的人事物致以感谢，然后优雅地告别。",
+    reversed:"【总体警示】你正在死死抓住已经死去的东西不放手。一段早已结束的感情、一份消磨你的工作、一个不再适合你的身份——你的执着正在阻碍新生。或者你正活在巨大的恐惧中，害怕改变、害怕失去、害怕未知。但请明白：越是紧抓，越是痛苦。\n\n【感情警示】明知感情已经走到尽头，却不愿放手——习惯、恐惧和依赖让你困在原地。但拖延只会让分离更加痛苦。\n\n【事业警示】你在一个已经失去激情的工作中得过且过。是时候认真思考转行的可能了。恐惧改变是人类的天性，但适应改变是人类的能力。\n\n【成长课题】释放那个旧的你。允许自己死去一次——你会发现死亡的另一头是更加自由的自己。" },
+  { id:14, name:"节制", nameEn:"Temperance", element:"火", emoji:"🌊",
+    keywords:["平衡","调和","耐心","中庸"],
+    upright:"【总体释义】寻找平衡是当下最重要的课题。节制天使将一只杯中的水倒入另一只——她在示范如何调和生命中看似对立的元素。工作与休息、给予与接受、理想与现实、理性与感性——它们不是非此即彼的敌人，而是可以共存的搭档。别走极端，耐心一些。宇宙有它自己的节拍，强行加快或放慢都是徒劳。在中道中能获得持久的安宁。\n\n【感情方面】关系正在趋于平衡与和谐。你们学会了在差异中找到共识，在冲突中找到理解。单身者，你正在调整自己的状态，让自己先成为一个完整的圆——两个完整的圆相遇，才是真正健康的爱情。\n\n【事业发展】稳步推进比急速冲刺更重要。适合团队合作、协调沟通、流程优化类的工作。你的包容力和整合力是团队中最宝贵的资产。健康和工作生活平衡很重要。\n\n【灵性指引】你是一切对立的统一体。在你之内，光明与阴影、阳刚与阴柔、理性与感性——这些力量和而不同。真正的修行是在日常生活中找到神圣的平衡。",
+    reversed:"【总体警示】你的生活正在失衡。也许是工作吞噬了休息、消费超过了收入、付出超过了接受——或者反之。极端的生活方式已经让你筋疲力竭。身体、情绪或人际关系正在发出警告信号。你需要重新调整节奏，在崩断之前松一松弦。\n\n【感情警示】关系中存在严重的失衡。一方付出太多、一方索取太多。或者关系中缺少了某种关键元素——也许是激情、也许是稳定、也许是沟通。\n\n【事业警示】过度劳累可能导致职业倦怠。或者你太过保守而错失良机。找到工作和生活的平衡点已经刻不容缓。\n\n【成长课题】回到中心。任何事物过了度都会变成毒药——包括好事。中庸不是平庸，而是智慧。" },
+  { id:15, name:"恶魔", nameEn:"The Devil", element:"土", emoji:"😈",
+    keywords:["束缚","欲望","物质","阴影"],
+    upright:"【总体释义】你正被某种力量牢牢束缚——可能是欲望、执念、不健康的关系、物质追求，或是某种成瘾行为。恶魔之牌照见了你内心深处最阴暗的角落。链条看起来很牢固，但仔细看——它们是松的。是你自己选择被束缚的。这不是为了让你自责，而是让你看到：你拥有的力量比你以为的多得多。直面你的阴影，它是你通往自由的门。\n\n【感情方面】这可能是一段充满激情但有毒的关系——肉体上的强烈吸引掩盖了情感上的不健康。你明知不合适却被牢牢吸引。或者关系中存在控制、占有、执念。问问自己：这是爱还是上瘾？\n\n【事业发展】你也许被困在一份高薪但吞噬灵魂的工作中，被物质保障绑住了追求热爱的勇气。财富本身不是问题——但你为它付出了什么代价？\n\n【灵性指引】阴影不是你的敌人——它是你完整自我的一部分，等待被看见和整合。你害怕正视的东西，正是你力量的来源。当你敢于说「这是我的阴影」，它就不再能控制你了。",
+    reversed:"【总体警示】觉醒的曙光！你正在看清那些束缚你的枷锁，并准备挣脱它们。也许是一段有毒的关系终于让你受够了，也许你终于意识到你的欲望正在消耗你的生命。挣脱的时刻到了——但需要真正的决心和行动。自由不会凭空到来。\n\n【感情警示】你正在走出有毒的关系，或已经开始设下健康的边界。虽然一人独行会感到孤独，但这比在枷锁中互相消耗要好千万倍。\n\n【事业警示】你即将做出一个勇敢的决定——离开那个舒适但窒息的牢笼。这份勇气将为你打开全新的大门。\n\n【成长课题】每一次挣脱阴影，你的光就会亮一分。真正的自由不是为所欲为，而是不被欲望所奴役。" },
+  { id:16, name:"高塔", nameEn:"The Tower", element:"火", emoji:"🗼",
+    keywords:["颠覆","崩塌","觉醒","释放"],
+    upright:"【总体释义】崩塌正在发生——突如其来、不容抗拒。高塔象征着那些建立在虚假基础上的结构——一段自欺欺人的感情、一份早已腐朽的事业、一个虚假的自我形象。闪电击中高塔，火焰吞噬一切，人们从高处坠落——这是塔罗中最动荡的一张牌，却也是最解放的一张。当虚假的崩塌，真实的才有空间生长。你不必感激这场灾难，但你可以从中重生。\n\n【感情方面】关系中隐藏的问题可能突然爆发——一次激烈的争吵、一个被揭穿的谎言、或是一方的突然离开。这看似毁灭性的事件，实则在清理一段早已不健康的关系。\n\n【事业发展】突如其来的失业、公司倒闭、项目夭折。这种打击让人措手不及，但它迫使你去寻找真正属于你的道路——那条你可能自己永远不会主动选择的路。\n\n【灵性指引】有些建筑物必须倒塌。你的自我、你的执念、你的自以为是——这些高塔挡住了一部分天空。不妨问问自己：崩塌的是什么？那个被压在废墟下的你，还是你真正的灵魂？",
+    reversed:"【总体警示】你预感到危机正在逼近，并试图阻止它。也许你在修补一个明知会倒塌的结构，或者在否认一个日益严重的问题。虽然减缓了崩溃的速度，但改变仍是不可避免的。你越抵抗，崩塌时造成的伤害可能越大。与其修补裂痕，不如考虑重建一个新的。\n\n【感情警示】你在一段摇摇欲坠的关系中苦苦支撑。也许是为了孩子、也许是习惯了、也许是不敢面对独处。但强撑只会耗尽你最后的能量。\n\n【事业警示】预料中的裁员或危机正在逼近。现在该做的不是祈祷奇迹，而是未雨绸缪——提升技能、拓展人脉、制定B计划。\n\n【成长课题】有些事物注定要结束。接受它们的倒塌，然后在废墟中找到重建的方向。你比你以为的更坚韧。" },
+  { id:17, name:"星星", nameEn:"The Star", element:"风", emoji:"⭐",
+    keywords:["希望","疗愈","灵感","信念"],
+    upright:"【总体释义】塔罗中最温柔疗愈的一张牌出现了。风暴已经过去，你在废墟中仰望星空——而她依然在那里闪耀。星星代表着希望、疗愈和信念——不是虚幻的乐观，而是经历了苦难后依然相信光明的勇气。你的伤口正在愈合，灵感正在回流。向宇宙许愿吧，你的祷告正在被听见。一切都将好起来——甚至比以前更好。\n\n【感情方面】受伤的心正在疗愈。如果你经历了感情创伤，星星是宇宙给你的承诺——你会再次相信爱情。单身者，保持希望，一个能看见你灵魂之光的人正在靠近。有伴侣者，关系中的伤口逐渐愈合，重新建立起温柔的联结。\n\n【事业发展】创意和灵感正在回流。适合开始新的创作、品牌重塑、或追随内心真正的志业。你的独特性是你最宝贵的职业资产——别试图成为别人。\n\n【灵性指引】你是宇宙的孩子——在你被创造的那一刻，星星的光芒就被编织进了你的灵魂。你从未真正孤独，你只是暂时忘记了你的来处。",
+    reversed:"【总体警示】希望的火焰暂时暗淡了。你感到前途茫茫、信念动摇——也许是连续的挫折让你开始怀疑一切。但请明白：星星的光并没有消失，她只是暂时被乌云遮住了。你的内在依然拥有无限的光明。不要在黑暗中做出绝望的决定。\n\n【感情警示】对感情的信心在动摇——你可能经历了几次失望，开始怀疑真爱是否真的存在。请不要放弃希望。疗愈需要时间，给自己足够的耐心。\n\n【事业警示】创意枯竭或职业方向的迷茫。可能正在经历不知道自己想做什么的阶段。这是正常的过渡期，而非终点。\n\n【成长课题】即使在最黑暗的夜晚，依然有一颗星星在照着你——去找到它。向内看，你会发现有一道光从未熄灭。" },
+  { id:18, name:"月亮", nameEn:"The Moon", element:"水", emoji:"🌑",
+    keywords:["幻觉","恐惧","潜意识","迷惑"],
+    upright:"【总体释义】月光朦胧，前方道路充满了不确定和迷雾。你正在穿越自己的潜意识——那个充满恐惧、记忆和原始情绪的神秘领域。现在看到的一切都不完全可靠：表象可能是幻觉，恐惧可能被夸大，直觉却异常敏锐。不要急着采取行动——在迷雾中奔跑只会迷失方向。信任你的直觉而非你的眼睛。深入内在，你会发现恐惧背后藏着重要信息。\n\n【感情方面】关系可能笼罩在迷雾中——有的事你不敢面对，有的真相你不敢触碰。你对伴侣可能产生了过度的猜疑，或者对方确实在隐瞒什么。相信你的直觉，但不要在恐惧驱使下做出草率的判断。\n\n【事业发展】职场中可能存在暗流涌动——办公室政治、未公开的变动、信息的不对称。不要轻信表面信息，保持低调观察。适合背后调研和暗中准备。\n\n【灵性指引】你的潜意识正在说话——通过梦境、莫名的情绪和直觉的闪现。留意这些来自深处的信息。恐惧只是一个信差，它背后藏着需要被你看见的真相。",
+    reversed:"【总体警示】迷雾正在消散——真相、理性和秩序正在回归。你之前的恐惧和焦虑被证明大多是幻觉。困扰你的谜团开始有了答案。你从一场情绪的低谷和精神混乱中走出，重见天日。但也需警惕：是否在否认某些真实存在的问题？月亮逆位也可能意味着你选择对真相视而不见。\n\n【感情警示】一段时间的不安和猜疑正在散去，关系变得更加透明。但如果你一直在逃避某个事实——它不会因为你假装看不见就消失。\n\n【事业警示】之前不确定的信息逐渐明朗，你可以开始制定明确的计划了。隐藏的机会浮现出来。\n\n【成长课题】感谢你的恐惧——它们是引领你深入的指路牌。现在你已经穿越了最暗的隧道，出口就在前方。" },
+  { id:19, name:"太阳", nameEn:"The Sun", element:"火", emoji:"☀️",
+    keywords:["喜悦","成功","活力","光明"],
+    upright:"【总体释义】这是塔罗中最积极灿烂的一张牌！阳光普照，万物生长——成功、幸福、活力和生命力正涌进你的世界。一切阴暗都在阳光下消散，一切疑问都有了清晰的答案。这是收获的季节，是你辛勤耕耘后理应享受的果实。你散发着可以照亮他人的光芒。请尽情地享受这一刻的快乐吧——这是你应得的。\n\n【感情方面】爱情在阳光下盛开！单身者散发着令人无法忽视的光芒，会吸引到热情开朗、真诚坦率的对象。有伴侣者关系进入最甜蜜温暖的阶段——一起旅行、庆祝、分享快乐，关系充满了孩童般的纯真和喜悦。\n\n【事业发展】这是你职业生涯的高光时刻——成功、赞誉、晋升、突破。你的才华正在被最广泛地看见。适合展示成果、发布作品、扩大影响力。创业者在此时容易获得融资或关键客户的青睐。\n\n【灵性指引】你就是太阳——你的本质是光明、温暖和创造力。不要隐藏你的光芒，这个世界需要你的照耀。尽情做自己，快乐本身就是最高的灵性实践。",
+    reversed:"【总体警示】太阳的光芒暂时被遮住了一部分。你的快乐和成就感打了折扣——也许是一些小烦恼，也许是自我怀疑让你看不清自己的成就。好消息是这些问题都是暂时的。乌云遮不住太阳，你内在的光芒依然完好。不要让小小的不如意否定了你已经走了多远。\n\n【感情警示】关系中可能有一些小摩擦或暂时的沟通不畅。这不是根本性的问题，只是需要一点额外的耐心和坦诚。不要让小问题蒙蔽了你对大局的判断。\n\n【事业警示】你可能低估了自己的成功。也许你在拿自己和别人比较，也许你过于关注未完成的部分而忽视了已取得的成就。回顾一下你已经走了多远。\n\n【成长课题】快乐是你的本质——不是你需要从外界获取的东西。当你移除遮住阳光的那些小小云朵，你会发现光一直都在。" },
+  { id:20, name:"审判", nameEn:"Judgement", element:"火", emoji:"📯",
+    keywords:["觉醒","重生","召唤","清算"],
+    upright:"【总体释义】天使吹响了号角——一个重大的觉醒时刻正在到来。过去的努力和坚持将被看见，你被召唤至更高层次的人生。这不仅仅是外在的改变，更是灵魂层面的升级。你需要诚实地审视自己的一生：有哪里你背离了真实的自己？有哪里你欠了别人或欠了自己一个交代？清算不是惩罚，而是释放——让你从旧业中解脱，以全新的姿态重生。\n\n【感情方面】一段旧情可能重新浮现——不是为了重蹈覆辙，而是为了给你一个机会去做不同的选择，从而疗愈旧伤。有伴侣者，关系可能面临一次深刻的重估和重新承诺。\n\n【事业发展】过去播下的种子正在收获果实。一份旧日的努力、一个被遗忘的项目、一段沉潜岁月中的积累——它们正在被宇宙审判，并被赋予新的生命。也许你会收到一份意料之外的工作邀约或职业转折。\n\n【灵性指引】觉醒的号角已经吹响。这不是别人为你吹的——是你自己的灵魂在召唤你回家。你准备好回应这个召唤了吗？",
+    reversed:"【总体警示】你在逃避觉醒的召唤。也许是害怕改变，也许是沉溺于对过去的悔恨，也许是拒绝面对自己做过的错事。但无论你如何抗拒，灵魂的时钟在继续行走。拖延只会让最终的清算更加痛苦。另一面：你是否对自己太过严苛，沉溺在自责中无法自拔？\n\n【感情警示】旧情的阴影依然在影响你当下的关系。你可能还没从上一段感情的伤痛中走出，或是对过去犯的错无法释怀。原谅自己是走向未来的第一步。\n\n【事业警示】你可能在逃避一个关于职业方向的重要决定。害怕失败让你停在原地——但不做选择本身就是一个选择。\n\n【成长课题】原谅自己。无论你做过什么让你耿耿于怀的事——那些都已经过去了。此刻的你，有权利重新开始。" },
+  { id:21, name:"世界", nameEn:"The World", element:"土", emoji:"🌍",
+    keywords:["完成","圆满","整合","成就"],
+    upright:"【总体释义】一个完整的循环已经圆满结束。你完成了生命中一段重要旅程，收获了全部的智慧和力量。世界之舞者在花环中轻盈舞动——她象征着圆满、成就和与宇宙万物的合一。这是一个庆祝的时刻、一个感恩的时刻、一个整合的时刻。但这并非终点——每一个结束都是新循环的起点。在下一个旅程开始之前，请尽情享受此刻的圆满和生命的馈赠。\n\n【感情方面】感情关系达到一个完整的阶段——也许是修成正果步入婚姻，也许是在关系中找到了最深的和谐和满足。单身者，你已经完成了自我整合的功课，成为了一个完整的圆——这正是吸引完美伴侣的最佳状态。\n\n【事业发展】一个重大项目的成功收尾、拿到学位或资质、或实现了职业上的一个里程碑。你的努力得到了最充分的回报。适合扩展国际视野——海外机会、跨国合作。\n\n【灵性指引】你已经走完了一圈——从愚者的天真到世界的圆满。但这不是结束，而是新的开始。带着这22张牌赋予你的所有智慧，开启你的下一段灵魂之旅吧。",
+    reversed:"【总体警示】万事俱备，只差最后一步。你离圆满只有一步之遥——但那一步你一直没能跨出。也许是恐惧，也许是拖延，也许是舍不得告别。圆满需要你放下对未完成的执着，承认你已经做得足够多了。\n\n【感情警示】关系走到了一个关键的节点——要么向前迈出最后一步完成承诺，要么在终点线前徘徊不定。你在犹豫什么？\n\n【事业警示】项目已经接近尾声，但最后10%的工作可能需要最大的毅力。不要功亏一篑。\n\n【成长课题】允许自己完成。允许自己成功。有时我们对结束的抗拒，是因为害怕新的开始。但相信生命的循环——结束带来的是更大的可能性。" }
+];
+
+// ============ TAROT ENGINE ============
+class TarotEngine {
+  constructor() { this.cards = [...MAJOR_ARCANA]; }
+  shuffle() { const arr = [...this.cards]; for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; }
+  draw(count = 3) { return this.shuffle().slice(0, count).map(card => ({ ...card, isReversed: Math.random() < 0.5 })); }
+  analyzeElements(cards) { const count = { 火:0, 水:0, 风:0, 土:0 }; cards.forEach(c => { if (count[c.element] !== undefined) count[c.element]++; }); const sorted = Object.entries(count).sort((a,b) => b[1] - a[1]); return { count, dominant: sorted[0][1] > 0 ? sorted[0][0] : null, missing: Object.entries(count).filter(([,v]) => v === 0).map(([k]) => k) }; }
+  generateReading(cards) {
+    const elements = this.analyzeElements(cards);
+    const allKeywords = cards.flatMap(c => c.keywords);
+    let elemSummary = '';
+    if (elements.missing.length === 0) { elemSummary = '✨ 四元素齐聚，天地能量在你身上完整流转。火的热忱、水的直觉、风的智慧、土的稳健——四种力量此刻和谐共舞，你正处在一个能量完整而充盈的黄金时期。'; }
+    else { const m = { 火:'行动力与热情', 水:'情感表达与直觉', 风:'思维沟通与计划', 土:'物质基础与稳定' }; elemSummary = '⚡ 牌阵中缺少' + elements.missing.join('、') + '元素，提示你在' + elements.missing.map(k=>m[k]||k).join('、') + '方面需要额外的关注和补足。'; }
+    const dAdv = { 火:'🔥 火元素主导此牌阵——现在是行动的最佳时机！你内在的火焰正在燃烧，热情与动力将推动一切向前。但火既能照亮前路也可能烧伤自己，谨防冲动和急躁。勇敢但不鲁莽，是你此刻的平衡点。', 水:'💧 水元素在此牌阵中最盛——感受与直觉是当下最可靠的导航仪。深层的情绪正在流动，梦境和灵感比逻辑分析更能指引你。让感受引领，但也别忘了在适当的时候浮出水面呼吸。', 风:'🌬️ 风元素主导你的牌阵——思维格外清晰，沟通格外顺畅。这是制定计划、学习新知、表达创见的黄金时段。你的话语拥有塑造现实的力量。不过，想得太多做得太少是风的陷阱，请确保想法最终落地。', 土:'🪨 土元素的力量最为强大——这是扎根和建设的时刻。财富、稳定和实际的进展正在向你走来。稳扎稳打是土元素的智慧，但过于保守会错失良机。耐心不等于停滞。让每一步都走得踏实而有意义。' };
+    if (elements.dominant) elemSummary += ' ' + (dAdv[elements.dominant] || '');
+    const posNames = ['过去/根源','现在/核心','未来/方向'];
+    const revCount = cards.filter(c => c.isReversed).length;
+    let tone = revCount === 0 ? '三张牌全部以正位呈现，这是一个能量极其顺畅的牌阵。命运在此刻与你同向而行。' : revCount === 1 ? '牌阵中有一张逆位牌，提示在整体积极的趋势中存在一处需要你特别注意的卡点。' : revCount === 2 ? '两张逆位牌暗示你正处在一个内在调整的关键阶段。' : '三张牌全部逆位——这是一个极其深刻的反省时刻，宇宙在用最响亮的方式邀请你向内看。';
+    let story = tone + '\n\n';
+    cards.forEach((c, i) => { const state = c.isReversed ? '逆位' : '正位'; const flow = i === 0 ? '为你揭示这段旅程的源头和根基' : i === 1 ? '是你当下最核心的能量与课题' : '则指向即将展开的方向与可能性'; story += '「' + c.emoji + ' ' + c.name + '」(' + state + ')居于' + posNames[i] + '的位置，' + flow + '。\n'; });
+    const loveReading = this._loveSynthesis(cards, elements);
+    const careerReading = this._careerSynthesis(cards, elements);
+    const spiritual = this._spiritualGuidance(cards);
+    const oracle = this._oracleMessage(cards, elements);
+    const lucky = this._luckyElements(cards, elements);
+    return { cards, elements, allKeywords, elemSummary, story, loveReading, careerReading, spiritual, oracle, lucky };
+  }
+  _loveSynthesis(cards, elements) { const revCount = cards.filter(c => c.isReversed).length; let love = ''; if (revCount <= 1) { love = '感情的磁场正在向你有利的方向移动。' + (elements.dominant === '水' ? '水元素加持之下，情感的流动格外顺畅——这是表白、和解、或深化承诺的极佳时机。' : elements.dominant === '火' ? '火元素的热情让你的魅力无法被忽视。勇敢表达你的心意，宇宙支持一切真诚的情感流露。' : elements.dominant === '风' ? '风元素赋予你清晰沟通的能力。在感情中保持坦诚和智慧的表达，关系会迈向新的深度。' : '土元素为你的感情带来稳定和安全感。适合推进实质性承诺，让爱落地生根。'); if (cards.some(c => ['恋人','皇后','世界','太阳'].includes(c.name) && !c.isReversed)) love += ' 牌面显示一段深刻而真诚的联结正在接近或已经在你生命中展开。'; if (cards.some(c => ['月亮','倒吊人','女祭司'].includes(c.name))) love += ' 建议你在感情中更多依赖直觉而非分析——有些答案只能在静默中感受到。'; } else { love = '在感情层面，你需要更多的耐心和内省。逆位的能量提示你可能正在经历一段情感的整理期——放下过去的伤痛、厘清自己真正需要什么。'; if (cards.some(c => ['死神','高塔','恶魔'].includes(c.name))) love += ' 某些不适合的关系模式需要被彻底释放。告别虽然痛苦，但它为新生的爱腾出了空间。'; if (cards.some(c => ['星星','节制','隐士'].includes(c.name))) love += ' 疗愈正在进行——在独处中重新发现自己的完整性，这将是你吸引健康爱情的最佳基础。'; } return love; }
+  _careerSynthesis(cards, elements) { const revCount = cards.filter(c => c.isReversed).length; let career = ''; if (revCount <= 1) { career = '事业运势处于上升通道。' + (elements.dominant === '火' ? '火元素赋予你开拓者的勇气——创业、跳槽、争取晋升都受到宇宙的祝福。行动吧，不要只是想象。' : elements.dominant === '土' ? '土元素为你的事业奠定了稳固的根基。适合长期规划、投资和制度建设。你的耐心和专业将得到应有的回报。' : elements.dominant === '风' ? '风元素提升了你的思维能力和沟通效率——这是学习新技能、建立行业人脉、推动创新项目的黄金期。' : '水元素提醒你聆听内心的召唤——职业不只是谋生，更是灵魂的表达。跟随你的直觉和热忱，财富会随之而来。'); if (cards.some(c => ['魔术师','皇帝','战车','太阳'].includes(c.name) && !c.isReversed)) career += ' 牌面强烈指向事业上的突破和成功——你的才华正在被看见，继续全力以赴。'; } else { career = '事业方面需要你停下来重新评估。' + (elements.missing.includes('火') ? '缺少火元素暗示你或许在职业上失去了热情——找回初心比追逐机会更重要。' : '') + (elements.missing.includes('风') ? '缺少风元素提醒你需要更多信息和计划——不要在不了解的情况下做出重大职业决定。' : ''); if (cards.some(c => ['隐士','正义','节制'].includes(c.name))) career += ' 这是一个适合深度学习和内在积累的时期，不急于外在的扩张。先练好内功。'; if (cards.some(c => ['高塔','死神'].includes(c.name))) career += ' 职业上的变动或许不可避免——与其抗拒，不如将之视为重新定向的契机。'; } return career; }
+  _spiritualGuidance(cards) { const guides = { '愚者':'带着赤子之心踏上新的灵魂旅程。你不需要知道整条路——只需迈出第一步。', '女祭司':'在你的静默深处，宇宙正在对你说话。每天留出时间倾听。', '隐士':'你的灵魂正在召唤你向内探索。独处不是孤独，而是与更高智慧对话的圣殿。', '星星':'信任宇宙的时机。疗愈正在进行——你的灵魂知道如何修复自己。', '世界':'你正在完成一个重要的灵魂功课。庆祝你的成长，然后准备你的下一个使命。', '太阳':'你的本质是光明和喜悦。让灵魂的光芒毫无保留地照耀世界。', '月亮':'穿越你的潜意识迷雾——那些恐惧只是未被照亮的角落。带上觉知之灯。', '审判':'灵魂的号角已经吹响。你被召唤至更高层次的觉知——回应它。' }; let guidance = ''; for (const c of cards) { if (guides[c.name]) guidance += '「' + c.emoji + ' ' + c.name + '」' + guides[c.name] + ' '; } if (!guidance) guidance = '这三张牌邀请你在日常生活中实践灵性——在工作中保持觉知、在关系中活出慈悲、在独处时聆听内在的指引。'; return guidance; }
+  _oracleMessage(cards, elements) { const affirmations = ['你所寻求的答案，早已在你心中安静地等待被发现。','宇宙从不出错——你正被精确地引导至你需要去的地方。','相信那些看似偶然的相遇和巧合——它们都是命运的指引。','你比自己以为的更强大、更智慧、更有爱。','放手的勇气和坚持的毅力同样重要。此刻，你选择哪一个？','当你改变看待世界的方式，你眼中的世界也随之改变。','不必追赶蝴蝶——静心培育你的花园，蝴蝶自会为你而来。','每一个结束都是伪装成悲剧的新开始。','你对生命的信任，正在为自己铺设一条光明的大道。','你就是你一直在等待的那个人。','黑暗不是光的对立面，而是光即将诞生的地方。','命运之轮在你看不见的地方，正为你转动着。']; const idx1 = cards[0].id % affirmations.length; const idx2 = (cards.reduce((s,c) => s + c.id, 0) + elements.dominant.length) % affirmations.length; const chosen = idx1 === idx2 ? [affirmations[idx1], affirmations[(idx2+5)%affirmations.length]] : [affirmations[idx1], affirmations[idx2]]; return chosen; }
+  _luckyElements(cards, elements) { const colors = { 火:['红色','橙色','金色'], 水:['蓝色','银白','海绿'], 风:['黄色','天蓝','淡紫'], 土:['绿色','棕色','墨绿'] }; const crystals = { 火:['红玛瑙','黄水晶','石榴石'], 水:['月光石','海蓝宝','紫水晶'], 风:['萤石','蓝纹玛瑙','蛋白石'], 土:['黑曜石','虎眼石','翡翠'] }; const numbers = [cards[0].id + 1, cards[1].id + 1, cards[2].id + 1, cards.reduce((s,c) => s + c.id + 1, 0) % 100]; const el = elements.dominant || '火'; return { colors: colors[el] || ['金色','紫色'], crystals: crystals[el] || ['白水晶','紫水晶'], numbers: [...new Set(numbers)].slice(0, 3), direction: el === '火' ? '南方' : el === '水' ? '北方' : el === '风' ? '东方' : '西方' }; }
+}
+
+// ============ UI STATE ============
+let tarotEngine, drawnCards = null, hasDrawn = false;
+
+function createCardHTML(card, index) {
+  return '<div class="card-slot" id="slot-' + index + '"><div class="card-inner"><div class="card-back"><div class="geo-ring"></div><div class="geo-ring"></div><div class="geo-ring"></div><div class="back-star">✦</div></div><div class="card-face"><div class="face-accent"></div><div class="face-art">' + card.emoji + '</div><div class="face-name">' + card.name + '</div><div class="face-name-en">' + card.nameEn + '</div><div class="face-element">' + card.element + '元素</div><div class="face-accent-bottom"></div><div class="face-keywords">' + card.keywords.slice(0,3).join(' · ') + '</div><div class="face-badge" style="color:' + (card.isReversed ? '#ff6b6b' : '#5eff6b') + '">' + (card.isReversed ? '⬇ 逆位' : '⬆ 正位') + '</div><div class="face-accent"></div></div></div></div>';
+}
+
+// ============ DRAW ============
+function doDraw() {
+  if (hasDrawn) return; hasDrawn = true;
+  const deckPile = document.getElementById('deck-pile');
+  const deckArea = document.getElementById('tarot-deck-area');
+  const stage = document.getElementById('tarot-stage');
+  const rect = deckPile.getBoundingClientRect();
+  tarotEngine = new TarotEngine(); drawnCards = tarotEngine.draw(3);
+  spawnSparkles(rect.left + rect.width/2, rect.top + rect.height/2, 40, 350);
+  deckPile.style.transform = 'scale(0.8)'; deckPile.style.opacity = '0'; deckPile.style.transition = 'all 0.5s ease';
+  setTimeout(() => {
+    deckArea.style.display = 'none'; stage.style.display = 'flex';
+    stage.innerHTML = drawnCards.map((c, i) => createCardHTML(c, i)).join('');
+    stage.style.opacity = '0';
+    document.querySelectorAll('.card-slot').forEach((slot, i) => { slot.style.opacity = '0'; slot.style.transform = 'scale(0.5) translateY(40px)'; slot.style.transition = 'all 0.7s cubic-bezier(0.34, 1.56, 0.64, 1)'; slot.style.transitionDelay = (i * 0.15) + 's'; });
+    requestAnimationFrame(() => { stage.style.opacity = '1'; stage.style.transition = 'opacity 0.3s ease'; document.querySelectorAll('.card-slot').forEach((slot) => { slot.style.opacity = '1'; slot.style.transform = 'scale(1) translateY(0)'; }); });
+    setTimeout(() => { const sr = stage.getBoundingClientRect(); spawnSparkles(sr.left + sr.width/2, sr.top + sr.height/2, 25, 250); }, 300);
+    document.querySelectorAll('.card-slot').forEach((slot, i) => { slot.style.cursor = 'pointer'; slot.addEventListener('click', () => revealCards(i)); });
+    document.getElementById('reading-section').innerHTML = '<p style="text-align:center;color:var(--text-muted);padding:2rem;">👆 点击任意一张牌开启解读</p>';
+    document.getElementById('reading-section').classList.add('visible');
+  }, 500);
+}
+
+function revealCards(index) {
+  document.querySelectorAll('.card-slot').forEach(s => { s.style.cursor = 'default'; s.onclick = null; });
+  const stage = document.getElementById('tarot-stage');
+  const clickedSlot = document.getElementById('slot-' + index);
+  const rect = clickedSlot.getBoundingClientRect();
+  clickedSlot.style.boxShadow = '0 0 50px rgba(212,168,67,0.9), 0 0 100px rgba(192,132,252,0.6)';
+  spawnSparkles(rect.left + rect.width/2, rect.top + rect.height/2, 20, 200);
+  setTimeout(() => { stage.classList.add('arc'); document.querySelectorAll('.card-inner').forEach((inner, i) => { setTimeout(() => { inner.classList.add('flipped'); const sr = inner.parentElement.getBoundingClientRect(); spawnSparkles(sr.left + sr.width/2, sr.top + sr.height/2, 12, 120); }, i * 300); }); setTimeout(() => showReading(), 1400); }, 350);
+}
+
+// ============ SHOW READING ============
+function showReading() {
+  const section = document.getElementById('reading-section');
+  try {
+  const reading = tarotEngine.generateReading(drawnCards);
+  const posLabel = ['第一张牌','第二张牌','第三张牌'];
+  const eEmoji = { 火:'🔥', 水:'💧', 风:'🌬️', 土:'🪨' };
+  let html = '<h2 style="text-align:center;margin-bottom:0.5rem;">🔮 你的三牌解读</h2><p style="text-align:center;color:var(--text-muted);font-size:0.85rem;margin-bottom:2rem;">命运之轮为你揭示以下指引</p>';
+  drawnCards.forEach((card, i) => { const text = (card.isReversed ? card.reversed : card.upright).replace(/\n/g, '<br>'); html += '<div class="reading-card-detail"><div class="detail-header"><span class="detail-emoji">' + card.emoji + '</span><h3>' + card.name + ' <span style="font-size:0.65em;color:var(--text-muted);font-weight:400;">' + card.nameEn + '</span></h3></div><div class="detail-name">' + (card.isReversed ? '<span style="color:#ff6b6b">⬇ 逆位</span>' : '<span style="color:#5eff6b">⬆ 正位</span>') + ' · ' + (eEmoji[card.element]||'') + ' ' + card.element + '元素 · ' + posLabel[i] + '</div><div class="detail-text">' + text + '</div></div>'; });
+  const { count, dominant } = reading.elements;
+  html += '<div class="reading-section-block"><h3>📖 三牌叙事</h3><div class="block-text">' + reading.story.replace(/\n/g, '<br>') + '</div></div>';
+  html += '<div class="reading-section-block"><h3>⚛️ 元素能量分析</h3><div class="element-analysis">' + Object.entries(count).map(([el, n]) => '<span class="element-badge' + (el === dominant && n > 0 ? ' dominant' : '') + '">' + (eEmoji[el]||'') + ' ' + el + ': ' + '●'.repeat(n) + '○'.repeat(3 - n) + '</span>').join('') + '</div><div class="block-text">' + reading.elemSummary + '</div></div>';
+  html += '<div class="reading-section-block"><h3>💕 感情指引</h3><div class="block-text">' + reading.loveReading + '</div></div>';
+  html += '<div class="reading-section-block"><h3>💼 事业指引</h3><div class="block-text">' + reading.careerReading + '</div></div>';
+  html += '<div class="reading-section-block"><h3>🧘 灵性指引</h3><div class="block-text">' + reading.spiritual + '</div></div>';
+  html += '<div class="reading-section-block oracle-block"><h3>🔮 神谕箴言</h3>' + reading.oracle.map(o => '<p class="oracle-line">"' + o + '"</p>').join('') + '</div>';
+  html += '<div class="reading-section-block"><h3>🍀 幸运元素</h3><div class="lucky-grid"><div class="lucky-item"><span class="lucky-label">🎨 幸运色</span><span class="lucky-value">' + reading.lucky.colors.join(' · ') + '</span></div><div class="lucky-item"><span class="lucky-label">💎 守护晶石</span><span class="lucky-value">' + reading.lucky.crystals.join(' · ') + '</span></div><div class="lucky-item"><span class="lucky-label">🔢 幸运数字</span><span class="lucky-value">' + reading.lucky.numbers.join(' · ') + '</span></div><div class="lucky-item"><span class="lucky-label">🧭 吉方</span><span class="lucky-value">' + reading.lucky.direction + '</span></div></div></div>';
+  const uk = [...new Set(reading.allKeywords)];
+  html += '<div style="text-align:center;margin-top:1.5rem;"><p style="color:var(--text-muted);font-size:0.9rem;">🏷️ 关键主题：' + uk.join(' · ') + '</p></div>';
+  html += '<div style="text-align:center;margin-top:2rem;margin-bottom:1rem;"><button onclick="resetDraw()" class="retry-btn">🔄 重新抽牌</button></div>';
+  section.innerHTML = html; section.classList.add('visible');
+  setTimeout(() => section.scrollIntoView({ behavior: 'smooth' }), 400);
+  } catch(e) { section.innerHTML = '<p style="text-align:center;color:#ff6b6b;padding:2rem;">解读生成出错：' + e.message + '</p>'; section.classList.add('visible'); }
+}
+
+function resetDraw() {
+  hasDrawn = false; drawnCards = null;
+  const stage = document.getElementById('tarot-stage'), deckArea = document.getElementById('tarot-deck-area'), deckPile = document.getElementById('deck-pile'), section = document.getElementById('reading-section');
+  stage.style.display = 'none'; stage.classList.remove('arc'); stage.innerHTML = '';
+  deckArea.style.display = 'block'; deckPile.style.transform = ''; deckPile.style.opacity = ''; deckPile.style.transition = '';
+  section.innerHTML = ''; section.classList.remove('visible'); window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ============ LUNAR CALENDAR ============
+const LUNAR_INFO = [0x04bd8,0x04ae0,0x0a570,0x054d5,0x0d260,0x0d950,0x16554,0x056a0,0x09ad0,0x055d2,0x04ae0,0x0a5b6,0x0a4d0,0x0d250,0x1d255,0x0b540,0x0d6a0,0x0ada2,0x095b0,0x14977,0x04970,0x0a4b0,0x0b4b5,0x06a50,0x06d40,0x1ab54,0x02b60,0x09570,0x052f2,0x04970,0x06566,0x0d4a0,0x0ea50,0x06e95,0x05ad0,0x02b60,0x186e3,0x092e0,0x1c8d7,0x0c950,0x0d4a0,0x1d8a6,0x0b550,0x056a0,0x1a5b4,0x025d0,0x092d0,0x0d2b2,0x0a950,0x0b557,0x06ca0,0x0b550,0x15355,0x04da0,0x0a5b0,0x14573,0x052b0,0x0a9a8,0x0e950,0x06aa0,0x0aea6,0x0ab50,0x04b60,0x0aae4,0x0a570,0x05260,0x0f263,0x0d950,0x05b57,0x056a0,0x096d0,0x04dd5,0x04ad0,0x0a4d0,0x0d4d4,0x0d250,0x0d558,0x0b540,0x0b6a0,0x195a6,0x095b0,0x049b0,0x0a974,0x0a4b0,0x0b27a,0x06a50,0x06d40,0x0af46,0x0ab60,0x09570,0x04af5,0x04970,0x064b0,0x074a3,0x0ea50,0x06b58,0x05ac0,0x0ab60,0x096d5,0x092e0,0x0c960,0x0d954,0x0d4a0,0x0da50,0x07552,0x056a0,0x0abb7,0x025d0,0x092d0,0x0cab5,0x0a950,0x0b4a0,0x0baa4,0x0ad50,0x055d9,0x04ba0,0x0a5b0,0x15176,0x052b0,0x0a930,0x07954,0x06aa0,0x0ad50,0x05b52,0x04b60,0x0a6e6,0x0a4e0,0x0d260,0x0ea65,0x0d530,0x05aa0,0x076a3,0x096d0,0x04afb,0x04ad0,0x0a4d0,0x1d0b6,0x0d250,0x0d520,0x0dd45,0x0b5a0,0x056d0,0x055b2,0x049b0,0x0a577,0x0a4b0,0x0aa50,0x1b255,0x06d20,0x0ada0,0x14b63,0x09370,0x049f8,0x04970,0x064b0,0x168a6,0x0ea50,0x06b20,0x1a6c4,0x0aae0,0x0a2e0,0x0d2e3,0x0c960,0x0d557,0x0d4a0,0x0da50,0x05d55,0x056a0,0x0a6d0,0x055d4,0x052d0,0x0a9b8,0x0a950,0x0b4a0,0x0b6a6,0x0ad50,0x055a0,0x0aba4,0x0a5b0,0x052b0,0x0b273,0x06930,0x07337,0x06aa0,0x0ad50,0x14b55,0x04b60,0x0a570,0x054e4,0x0d160,0x0e968,0x0d520,0x0daa0,0x16aa6,0x056d0,0x04ae0,0x0a9d4,0x0a4d0,0x0d150,0x0f252,0x0d520];
+const LUNAR_BASE_YEAR = 1900, SOLAR_MONTH_DAYS = [0,31,59,90,120,151,181,212,243,273,304,334];
+function isLeapYear(y) { return (y%4===0&&y%100!==0)||y%400===0; }
+function daysInLunarYear(year) { const info = LUNAR_INFO[year - LUNAR_BASE_YEAR]; if (!info && info !== 0) return 0; let sum = 0; for (let m = 0; m < 12; m++) sum += (info>>(15-m))&1 ? 30 : 29; const leap = info & 0xf; if (leap) sum += (info & 0x10000) ? 30 : 29; return sum; }
+function monthDaysInLunarYear(year, month) { return (LUNAR_INFO[year-LUNAR_BASE_YEAR]>>(16-month))&1 ? 30 : 29; }
+function leapMonthDays(year) { return (LUNAR_INFO[year-LUNAR_BASE_YEAR]&0x10000)?30:29; }
+function solarToLunar(year, month, day) { let offset = 0; for (let y = 1900; y < year; y++) offset += isLeapYear(y) ? 366 : 365; offset += SOLAR_MONTH_DAYS[month-1] + day - 1; if (month > 2 && isLeapYear(year)) offset++; let lunarYear = LUNAR_BASE_YEAR; for (; lunarYear < 2101 && offset >= 0; lunarYear++) { const d = daysInLunarYear(lunarYear); if (d <= 0) break; if (offset - d < 0) break; offset -= d; } if (lunarYear > 2100) lunarYear = 2100; const leapMonth = LUNAR_INFO[lunarYear-LUNAR_BASE_YEAR] & 0xf; let lunarMonth = 1, isLeap = false; for (; lunarMonth <= 12 && offset >= 0; lunarMonth++) { if (leapMonth > 0 && lunarMonth === leapMonth + 1 && !isLeap) { isLeap = true; lunarMonth--; const lmd = leapMonthDays(lunarYear); if (offset - lmd < 0) break; offset -= lmd; isLeap = false; lunarMonth++; } const md = monthDaysInLunarYear(lunarYear, lunarMonth); if (offset - md < 0) break; offset -= md; } return { lunarYear, lunarMonth:Math.min(12,lunarMonth), lunarDay:Math.max(1,offset+1), isLeap }; }
+
+// ============ 28 XINGXIU ============
+const XINGXIU_DATA = {"角":{fullName:"角木蛟",direction:"东",beast:"青龙",element:"木",animal:"蛟",emoji:"🐉",personality:"诚恳和谐，福缘深厚，平易近人不拘小节。阅历丰富擅长决策有条不紊。天生具有领导气质，做事有始有终，是值得信赖的伙伴。",career:"教育、艺术、文化领域，易得贵人赏识。适合需要决策力和大局观的工作，如管理、咨询、策划。",fortune:"整体运势幸运，但需注意健康与情感平衡。过于自我时易刚愎自用，需保持谦逊。人际关系是你最大的财富。"},"亢":{fullName:"亢金龙",direction:"东",beast:"青龙",element:"金",animal:"龙",emoji:"🐉",personality:"精明果断有说服力和领导气质，斗志昂扬。行动力强做事雷厉风行不畏艰难。是天生的竞争者和开拓者。",career:"军警、体育教练、企业高管等果断型工作。能在竞争激烈的环境中脱颖而出。",fortune:"注意口舌是非与欺骗，运势偶有反复。高傲虚荣是最大的敌人，谦虚使人进步。保持心灵坚强。"},"氐":{fullName:"氐土貉",direction:"东",beast:"青龙",element:"土",animal:"貉",emoji:"🐉",personality:"善解人意八面玲珑，善于谋略且有野心。行动果决又不失斯文。是天生的外交家和策略家。",career:"商业、金融、投资领域财运较佳。适合需要人脉和策略的行业，如公关、贸易、地产。",fortune:"注意家庭婚姻问题，职场竞争需增强抗压能力。不愿受束缚的性格可能错失稳定发展机会。"},"房":{fullName:"房日兔",direction:"东",beast:"青龙",element:"日",animal:"兔",emoji:"🐉",personality:"生来幸运具有财运，观察力强办事效率高。心思细腻善于发现别人忽略的细节和机会。",career:"文艺、娱乐、传媒有创作天赋。也适合金融分析、投资理财等需要敏锐洞察力的领域。",fortune:"财运佳但需防财务问题与被骗。爬得越高摔得越重，脚踏实地才能长久。低调戒骄是保身之道。"},"心":{fullName:"心月狐",direction:"东",beast:"青龙",element:"月",animal:"狐",emoji:"🐉",personality:"坚毅勤奋嫉恶扬善，不怕吃苦正义感强烈。能者多劳型，总是不自觉地承担更多责任。",career:"管理、组织领导、企业家、政治家。正义感和责任感让你在领导岗位发光发热。",fortune:"注意职场斗争和婚姻人际关系。疑心过重会阻碍才能发挥。学会信任他人，别一个人扛下所有。"},"尾":{fullName:"尾火虎",direction:"东",beast:"青龙",element:"火",animal:"虎",emoji:"🐉",personality:"个性严肃能干谨慎，喜欢竞争。外冷内热重情义有责任心。表面冷静内心火热，是可靠的执行者。",career:"营销、销售、宣传，说服力强。适合需要竞争意识和说服力的工作，是优秀的谈判者。",fortune:"注意感情困扰、健康及交通事故。容易弄巧成拙，需提高修养内涵，做事三思而后行。"},"箕":{fullName:"箕水豹",direction:"东",beast:"青龙",element:"水",animal:"豹",emoji:"🐉",personality:"有智慧才干不畏权威。无拘无束的享受主义者乐观豁达。思想开放超前不受传统束缚。",career:"医学、法律、科技等专业领域。智慧和独立思考能力让你在专业领域大放异彩。",fortune:"注意财务困难和家庭和谐。过于自由的生活态度可能影响家庭关系的稳定。增强心理调节能力。"},"斗":{fullName:"斗木獬",direction:"北",beast:"玄武",element:"木",animal:"獬",emoji:"🐢",personality:"遇强则强遇弱则弱，情绪变化大。有突破逆境的力量富有创造力。深藏不露，内心世界极为丰富。",career:"技术、研究、创新领域。适合需要深度思考和创造力的工作，是优秀的发明家和研究者。",fortune:"注意财务纠纷、法律问题及婚姻和谐。情绪波动大需学会自我调节，保持内心的平静。"},"牛":{fullName:"牛金牛",direction:"北",beast:"玄武",element:"金",animal:"牛",emoji:"🐢",personality:"自尊心强争强好胜不服输。踏实埋头苦干不耍心机。典型的老黄牛性格，值得深深信赖。",career:"商业、金融、策划，财运有突破。耐心和坚持让你在长期项目中取得最终的成功。",fortune:"注意健康与家庭问题。过于执拗可能在人际关系中吃亏，学会变通。保持乐观稳健的人生态度。"},"女":{fullName:"女土蝠",direction:"北",beast:"玄武",element:"土",animal:"蝠",emoji:"🐢",personality:"乐于助人思维敏捷。为信念努力奋斗有独特天赋。内心柔软但外表坚强，有艺术家的敏感。",career:"人文、社工、教育等领域。适合需要同理心和创造力的工作，能为他人带来温暖和启发。",fortune:"注意感情困扰和性别歧视。个性刚强易受挫，需保持自信坚定。学会在坚强和柔软间找到平衡。"},"虚":{fullName:"虚日鼠",direction:"北",beast:"玄武",element:"日",animal:"鼠",emoji:"🐢",personality:"富贵天生人缘好，坚韧有耐力。对玄学有兴趣好奇心重，永远保持学习的热情。",career:"咨询、心理、科技领域洞察力强。适合需要深度思考和人际敏感度的职业。",fortune:"注意困苦失落和身体疾病。主观强易争执，需耐心提升自我。好奇心是最大财富，但也要注意专注。"},"危":{fullName:"危月燕",direction:"北",beast:"玄武",element:"月",animal:"燕",emoji:"🐢",personality:"脾气急躁性情刚硬，本性善良无心机。好坏两个极端明显，爱憎分明从不掩饰。",career:"文艺、创意、娱乐舞台才华高。适合需要个性和表现力的工作，是舞台上的耀眼明星。",fortune:"注意意外事件和财务损失。人际关系上易吃亏，情绪化是最大的弱点。学会控制脾气。"},"室":{fullName:"室火猪",direction:"北",beast:"玄武",element:"火",animal:"猪",emoji:"🐢",personality:"威武刚烈有斗志和竞争心，积极乐观欲望强烈。天生的战士，不达目的绝不罢休。",career:"管理、组织、协调工作。领导力和执行力让你在团队中脱颖而出。",fortune:"注意失败冲突和责难批评。过于豪放的性格可能导致粗心大意的失误。需客观沉着应对挑战。"},"壁":{fullName:"壁水貐",direction:"北",beast:"玄武",element:"水",animal:"貐",emoji:"🐢",personality:"内向冷静心思缜密处事周详。易得上司信任，是团队中最可靠的支柱。",career:"军警、安保、治安领域。也适合需要严谨保密的工作，如数据分析、审计、情报。",fortune:"注意突发事件，固执孤僻人缘欠佳。打开心扉多与人交流，远离是非口舌之争。"},"奎":{fullName:"奎木狼",direction:"西",beast:"白虎",element:"木",animal:"狼",emoji:"🐯",personality:"感情丰富耿直友善热情。追求真善美人生较幸运。天生的艺术家，对美有独特的感知力。",career:"艺术、文化、设计创造力出色。适合需要审美和创意的职业，能为世界带来独特的美丽。",fortune:"注意感情打击和人际冷落。欠缺胆识和耐力，遇到挫折时别轻易放弃。坚持就是胜利。"},"娄":{fullName:"娄金狗",direction:"西",beast:"白虎",element:"金",animal:"狗",emoji:"🐯",personality:"思想敏捷办事效率高，精力充沛求知欲强乐于助人。是团队中不可或缺的效率担当。",career:"商业、管理、法律。逻辑思维和效率让你在需要快速决策的领域表现出色。",fortune:"注意家庭不和与财务亏损。有任性和反叛潜意识，学会在效率与温情间找到平衡。"},"胃":{fullName:"胃土雉",direction:"西",beast:"白虎",element:"土",animal:"雉",emoji:"🐯",personality:"刚强不屈不屈不挠可平步青云。有钢铁般的意志，但有时显得过于冷酷无情。",career:"医疗、管理、公益。适合需要坚韧和纪律的工作，在困难面前绝不退缩。",fortune:"人生起落大需搞好人际关系。柔软不是软弱，学会用温情化解冲突。内心平衡是最重要的功课。"},"昴":{fullName:"昴日鸡",direction:"西",beast:"白虎",element:"日",animal:"鸡",emoji:"🐯",personality:"宽厚慈和勤奋好学，能言善辩刚柔并济。表面温和内心却有坚定原则，是优秀的学者型人才。",career:"工程、科技、研究。适合需要严谨和创新的工作，是优秀工程师和科学家的苗子。",fortune:"能力越强越需谦虚。注意失败挫折和诉讼纠纷。别因一时成功而忘记继续学习深造。"},"毕":{fullName:"毕月乌",direction:"西",beast:"白虎",element:"月",animal:"乌",emoji:"🐯",personality:"坚毅稳重安详和谐。较理想主义有财气懂得计划。做事有条不紊，是优秀的规划者和执行者。",career:"金融、投资、咨询。计划能力和风险意识让你在财务领域表现优异。",fortune:"注意财务亏损和投资失败。应变能力需提高，过度理想化可能让你忽视现实的严峻挑战。"},"觜":{fullName:"觜火猴",direction:"西",beast:"白虎",element:"火",animal:"猴",emoji:"🐯",personality:"言行谨慎注重原则，善于表达心地善良充满爱心。是让人感到温暖和信赖的朋友。",career:"艺术、文学、感性领域。适合需要表达和创意的职业，你的文字和作品能深深触动人心。",fortune:"过度自信易树敌。注意感情折磨和创作困境。保持谦逊，即使你确实很有才华。"},"参":{fullName:"参水猿",direction:"西",beast:"白虎",element:"水",animal:"猿",emoji:"🐯",personality:"有才干守信用临危不乱。天生的危机处理者，在混乱中保持冷静头脑。可靠而坚定。",career:"医疗、护理、志工。适合需要冷静和同理心的职业，在帮助他人中找到人生的终极意义。",fortune:"注意身心疾病和职业瓶颈。欠缺耐性易冲动。学会放慢脚步，照顾好自己的身心健康。"},"井":{fullName:"井木犴",direction:"南",beast:"朱雀",element:"木",animal:"犴",emoji:"🐦",personality:"重感情风趣幽默本性忠厚。有双重性格——开朗与沉稳兼具，让人捉摸不透但充满魅力。",career:"创意、设计、管理。适合需要灵感和人际交往的工作，你的魅力是最大资本。",fortune:"注意失误导致精神紧张和健康问题。自尊心过强不懂变通。学会放下身段接受他人帮助。"},"鬼":{fullName:"鬼金羊",direction:"南",beast:"朱雀",element:"金",animal:"羊",emoji:"🐦",personality:"平易近人正义凛然感情丰富。一生变化大很快忘记不愉快。像孩子一样纯真又无比坚强。",career:"神秘学、哲学、灵性领域。对精神世界的探索欲望让你成为优秀的导师和疗愈者。",fortune:"讨厌束缚耐力不足易失良机。自由是你的天性，但偶尔也需要心灵港湾。注意迷惑和孤独感。"},"柳":{fullName:"柳土獐",direction:"南",beast:"朱雀",element:"土",animal:"獐",emoji:"🐦",personality:"善恶分明个性强烈，表面温柔内心心高气傲。一旦动怒不可收拾，但平时温和如水。",career:"文学、艺术、娱乐。才华和个性让你在创作领域独树一帜，是不可多得的天才型艺术家。",fortune:"以自我为中心易离群孤立。需防冲动受骗。学会控制情绪，别因一时意气毁掉宝贵关系。"},"星":{fullName:"星日马",direction:"南",beast:"朱雀",element:"日",animal:"马",emoji:"🐦",personality:"天资聪敏刻苦耐劳向往自由。属于大器晚成型，年轻时波折中年后渐入佳境。",career:"科学、教育、法律。智慧和坚持让你在需要长期耕耘的领域取得辉煌成就。",fortune:"个性高傲不爱巴结讨好。注意失败挫折和人际疏离。保持耐心，属于你的时代终将到来。"},"张":{fullName:"张月鹿",direction:"南",beast:"朱雀",element:"月",animal:"鹿",emoji:"🐦",personality:"懂得讨人喜欢有计谋，重视安逸生活喜欢研究学问。优雅而聪明，让人如沐春风。",career:"策略、营销、领导。智慧和魅力让你在需要影响他人的工作中如鱼得水。",fortune:"若固执好胜则一生波折不断。需改善人际沟通方式。学会聆听他人意见，别固执己见。"},"翼":{fullName:"翼火蛇",direction:"南",beast:"朱雀",element:"火",animal:"蛇",emoji:"🐦",personality:"具有艺术气质不喜欢竞争，陶醉在自我世界。外地发展有收获，适合离开家乡闯荡。",career:"设计、技术、艺术。适合需要独立创作的工作，你的作品充满独特灵魂和魅力。",fortune:"主观强言辞尖锐易引起是非误会。需注意创作和技术难关。学会温和表达，避免不必要冲突。"},"轸":{fullName:"轸水蚓",direction:"南",beast:"朱雀",element:"水",animal:"蚓",emoji:"🐦",personality:"思想敏捷适应能力强稳重有内涵。喜欢深藏不露可成大事。是真正的幕后英雄和智者。",career:"科研、教育、文化，适合幕后或决策性工作。你的深度和内涵让你成为不可替代的专家。",fortune:"处世低调有时过于隐忍。注意批评排挤和孤独感。适时展现才华，让世界看到你的光芒。"}};
+const XINGXIU_TABLE = {1:["室","壁","奎","娄","胃","昴","毕","觜","参","井","鬼","柳","星","张","翼","轸","角","亢","氐","房","心","尾","箕","斗","女","虚","危","室","壁","奎"],2:["奎","娄","胃","昴","毕","觜","参","井","鬼","柳","星","张","翼","轸","角","亢","氐","房","心","尾","箕","斗","女","虚","危","室","壁","奎","娄"],3:["胃","昴","毕","觜","参","井","鬼","柳","星","张","翼","轸","角","亢","氐","房","心","尾","箕","斗","女","虚","危","室","壁","奎","娄","胃","昴"],4:["毕","觜","参","井","鬼","柳","星","张","翼","轸","角","亢","氐","房","心","尾","箕","斗","女","虚","危","室","壁","奎","娄","胃","昴","毕","觜"],5:["参","井","鬼","柳","星","张","翼","轸","角","亢","氐","房","心","尾","箕","斗","女","虚","危","室","壁","奎","娄","胃","昴","毕","觜","参","井"],6:["鬼","柳","星","张","翼","轸","角","亢","氐","房","心","尾","箕","斗","女","虚","危","室","壁","奎","娄","胃","昴","毕","觜","参","井","鬼","柳"],7:["张","翼","轸","角","亢","氐","房","心","尾","箕","斗","女","虚","危","室","壁","奎","娄","胃","昴","毕","觜","参","井","鬼","柳","星","张","翼"],8:["角","亢","氐","房","心","尾","箕","斗","女","虚","危","室","壁","奎","娄","胃","昴","毕","觜","参","井","鬼","柳","星","张","翼","轸","角","亢"],9:["氐","房","心","尾","箕","斗","女","虚","危","室","壁","奎","娄","胃","昴","毕","觜","参","井","鬼","柳","星","张","翼","轸","角","亢","氐","房"],10:["心","尾","箕","斗","女","虚","危","室","壁","奎","娄","胃","昴","毕","觜","参","井","鬼","柳","星","张","翼","轸","角","亢","氐","房","心","尾"],11:["斗","女","虚","危","室","壁","奎","娄","胃","昴","毕","觜","参","井","鬼","柳","星","张","翼","轸","角","亢","氐","房","心","尾","箕","斗","女"],12:["虚","危","室","壁","奎","娄","胃","昴","毕","觜","参","井","鬼","柳","星","张","翼","轸","角","亢","氐","房","心","尾","箕","斗","女","虚","危"]};
+function getXingXiu(lunarMonth, lunarDay) { const md = XINGXIU_TABLE[lunarMonth]; if (!md) return null; const idx = Math.min(lunarDay - 1, md.length - 1); const name = md[Math.max(0, idx)]; return XINGXIU_DATA[name] ? { name, ...XINGXIU_DATA[name] } : null; }
+
+// ============ SCREEN SWITCH ============
+function switchScreen(fromId, toId) {
+  const fromEl = document.getElementById(fromId), toEl = document.getElementById(toId);
+  fromEl.style.opacity = '0'; fromEl.style.transform = 'scale(0.95)'; fromEl.style.transition = 'all 0.45s ease';
+  setTimeout(() => { fromEl.classList.remove('active'); fromEl.style.opacity = ''; fromEl.style.transform = ''; toEl.classList.add('active'); toEl.style.opacity = '0'; toEl.style.transform = 'scale(1.05)'; toEl.style.transition = 'all 0.45s ease'; requestAnimationFrame(() => { toEl.style.opacity = '1'; toEl.style.transform = 'scale(1)'; }); if (toId === 'xingxiu-screen' && !window.xingxiuInit) { window.xingxiuInit = true; initXingXiu(); } if (toId === 'xingxiu-screen') { document.getElementById('xingxiu-result').classList.remove('visible'); document.getElementById('xingxiu-result').innerHTML = ''; } }, 400);
+}
+
+// ============ XINGXIU INIT ============
+function initXingXiu() { document.getElementById('xin-submit').addEventListener('click', () => { const y = parseInt(document.getElementById('xin-year').value), m = parseInt(document.getElementById('xin-month').value), d = parseInt(document.getElementById('xin-day').value); if (!y||!m||!d||y<1901||y>2100||m<1||m>12||d<1||d>31) { alert('请输入有效的出生日期（1901年-2100年）'); return; } const dim = new Date(y, m, 0).getDate(); if (d > dim) { alert(y+'年'+m+'月只有'+dim+'天'); return; } try { const lunar = solarToLunar(y, m, d), xx = getXingXiu(lunar.lunarMonth, lunar.lunarDay); if (!xx) { alert('未找到对应星宿'); return; } showXingXiuResult(xx, lunar); } catch(e) { alert('计算出错'); } }); }
+function showXingXiuResult(xx, lunar) { const c = document.getElementById('xingxiu-result'), bE = { 青龙:'🐉', 白虎:'🐯', 朱雀:'🐦', 玄武:'🐢' }, dE = { 东:'🌅', 南:'☀️', 西:'🌄', 北:'🌙' }; c.innerHTML = '<div class="xingxiu-header"><div class="xingxiu-symbol">' + (bE[xx.beast]||'⭐') + '</div><div class="xingxiu-name-full">' + xx.fullName + '</div><div class="xingxiu-beast">' + (dE[xx.direction]||'') + ' ' + xx.direction + '方 · ' + xx.beast + ' · ' + xx.element + '行 · ' + xx.animal + '</div></div><div class="xingxiu-detail"><div class="detail-row"><span class="label">农历生日</span><span class="value">' + lunar.lunarYear + '年' + (lunar.isLeap?'闰':'') + lunar.lunarMonth + '月' + lunar.lunarDay + '日</span></div><div class="detail-row"><span class="label">方位 / 神兽</span><span class="value">' + xx.direction + '方 · ' + xx.beast + '七宿</span></div><div class="detail-row"><span class="label">五行属性</span><span class="value">' + xx.element + '行</span></div><div class="detail-row"><span class="label">象征动物</span><span class="value">' + xx.animal + '</span></div></div><div class="xingxiu-section"><h4>🧠 性格特质</h4><p>' + xx.personality + '</p></div><div class="xingxiu-section"><h4>💼 事业方向</h4><p>' + xx.career + '</p></div><div class="xingxiu-section"><h4>🔮 运势提点</h4><p>' + xx.fortune + '</p></div>'; c.classList.add('visible'); setTimeout(() => c.scrollIntoView({ behavior:'smooth' }), 200); }
+
+// ============ INIT ============
+document.addEventListener('DOMContentLoaded', () => {
+  new Starfield(document.getElementById('starfield'));
+  setTimeout(() => { const portal = document.getElementById('portal-entrance'); if (portal) portal.remove(); }, 900);
+  document.getElementById('deck-pile').addEventListener('click', doDraw);
+  document.getElementById('nav-toggle').addEventListener('click', () => switchScreen('tarot-screen','xingxiu-screen'));
+  document.getElementById('nav-toggle-x').addEventListener('click', () => switchScreen('xingxiu-screen','tarot-screen'));
+  document.getElementById('tarot-screen').classList.add('active');
+});
+</script>
+</body>
+</html>
